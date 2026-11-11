@@ -65,16 +65,17 @@ API
 | - | 10 | 2nd 멘토링 · 발표 · 출시 시도 | |
 
 ## 진행 상황
-- 현재: **Day 2 완료**(11/11에 앞당겨 진행) — 알고리즘 3종 + `POST /api/routes` + iOS 알고리즘 선택·결과 카드(저장된 실제 응답으로 더미)
+- 현재: **Day 3 완료 · CP2 준비 끝**(11/11에 앞당겨 진행) — iOS가 실제 API를 쓰고, 지도 위 경로·방문 순서·로딩·에러 표시. 시연 순서는 `docs/PLAN.md` Day 3.
 - 원격 저장소: https://github.com/wncha17/santa-route-optimizer (비공개). 작업 단위마다 기능 브랜치에 커밋 → main에 합치기 → push.
-- 다음: Day 3 — iOS에서 `URLSession`으로 `GET /api/maps`·`POST /api/routes` 연동(더미 `DummyData+Routes.swift` 삭제), 경로 강조 + 방문 번호, 로딩·에러 표시, CP2 시연 리허설. http://localhost 접근을 위해 ATS 예외(Info.plist) 설정이 필요할 수 있다.
+- 다음: Day 4 — 비트마스크 DP(`BitmaskDpTsp`), AUTO 3단계(완전탐색 → DP → 그리디), `POST /api/routes/compare`, iOS 알고리즘 비교 탭(TabView 도입).
 
 ## 실행
 - 백엔드: `cd backend && ./gradlew bootRun` (포트 8080). Claude는 `.claude/launch.json`의 `backend` 설정으로 띄운다.
 - 테스트: `cd backend && ./gradlew test`
 - iOS: Xcode에서 `ios/SantaRoute/SantaRoute.xcodeproj`를 열고 시뮬레이터에서 ⌘R.
   - Xcode 27 새 프로젝트 형식(`project.xcproj`)이고 `SantaRoute/` 폴더가 동기화 폴더라, 이 폴더에 `.swift` 파일을 넣으면 프로젝트에 자동으로 들어간다.
-  - 화면 구성: `ContentView` → `Views/RouteSearchView`(핵심 화면) → `Views/GridMapView`, `Views/ResultCardView`(결과·에러 카드). 모델은 `Models/GridMap.swift`, `Models/RouteResult.swift`. 더미 데이터는 `Models/DummyData.swift`(지도), `Models/DummyData+Routes.swift`(경로 9조합) — 둘 다 실제 API 응답을 그대로 저장한 것.
+  - 화면 구성: `ContentView` → `Views/RouteSearchView`(핵심 화면) → `Views/GridMapView`(바닥 · 경로 선 · 기호 3겹), `Views/ResultCardView`(결과·에러 카드). 모델은 `Models/GridMap.swift`, `Models/RouteResult.swift`. API 호출은 `Network/APIClient.swift`(baseURL `http://localhost:8080`, 실제 기기는 배포 주소로 바꿔야 함).
+  - `Models/DummyData*.swift`는 #Preview 전용 예시(실제 API 응답 저장본). 앱 실행 중에는 쓰지 않는다.
 - 알고리즘 테스트 기대값: 작은 마을 최적 22칸 [2,3,1,4] · 눈 마을 최적 29칸 / 그리디 32칸 · 큰 도시 그리디 60칸(최적은 비트마스크 DP로 53칸, Day 4).
 
 ## 기기별 메모
