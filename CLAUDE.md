@@ -6,7 +6,8 @@
 ## 작업 규칙
 - 대화와 문서는 한국어로 쓴다.
 - `algorithm/` 패키지는 Spring 의존 없는 순수 Java로, 코테 풀이처럼 작성한다.
-  - 사용자가 직접 구현하고, Claude는 클래스 틀·JUnit 테스트(코테 예제 입출력 형식)·리뷰·힌트를 준다. (Day 2 시작 때 확정)
+  - Claude가 작성한다 (Day 2에 사용자가 결정). 대신 공부용으로 핵심 아이디어·시간복잡도·코테 포인트를 주석과 설명으로 남긴다.
+  - JUnit은 코테 예제 입출력처럼 더미 지도의 정답(거리·방문 순서·연산 수)을 검증한다.
 - Controller, DTO, SwiftUI 화면 같은 반복 코드는 Claude가 작성한다.
 - Java 17을 유지한다. 코테 환경과 맞추기 위해 최신 문법은 피한다.
 - 저장소는 in-memory로 시작하고, DB는 필요해질 때 붙인다.
@@ -64,16 +65,17 @@ API
 | - | 10 | 2nd 멘토링 · 발표 · 출시 시도 | |
 
 ## 진행 상황
-- 현재: **Day 1 완료** — 지도 API, iOS 격자 지도 화면(더미 데이터), GitHub 연결
+- 현재: **Day 2 완료**(11/11에 앞당겨 진행) — 알고리즘 3종 + `POST /api/routes` + iOS 알고리즘 선택·결과 카드(저장된 실제 응답으로 더미)
 - 원격 저장소: https://github.com/wncha17/santa-route-optimizer (비공개). 작업 단위마다 기능 브랜치에 커밋 → main에 합치기 → push.
-- 다음: Day 2 — 알고리즘 3종(BFS · 완전탐색 · 그리디) + `POST /api/routes` + 결과 카드. 시작할 때 `algorithm/` 진행 방식(직접 구현 vs Claude 작성)을 확정한다.
+- 다음: Day 3 — iOS에서 `URLSession`으로 `GET /api/maps`·`POST /api/routes` 연동(더미 `DummyData+Routes.swift` 삭제), 경로 강조 + 방문 번호, 로딩·에러 표시, CP2 시연 리허설. http://localhost 접근을 위해 ATS 예외(Info.plist) 설정이 필요할 수 있다.
 
 ## 실행
 - 백엔드: `cd backend && ./gradlew bootRun` (포트 8080). Claude는 `.claude/launch.json`의 `backend` 설정으로 띄운다.
 - 테스트: `cd backend && ./gradlew test`
 - iOS: Xcode에서 `ios/SantaRoute/SantaRoute.xcodeproj`를 열고 시뮬레이터에서 ⌘R.
   - Xcode 27 새 프로젝트 형식(`project.xcproj`)이고 `SantaRoute/` 폴더가 동기화 폴더라, 이 폴더에 `.swift` 파일을 넣으면 프로젝트에 자동으로 들어간다.
-  - 화면 구성: `ContentView` → `Views/RouteSearchView`(핵심 화면) → `Views/GridMapView`. 모델은 `Models/GridMap.swift`, 더미 데이터는 `Models/DummyData.swift`(실제 `GET /api/maps` 응답 그대로).
+  - 화면 구성: `ContentView` → `Views/RouteSearchView`(핵심 화면) → `Views/GridMapView`, `Views/ResultCardView`(결과·에러 카드). 모델은 `Models/GridMap.swift`, `Models/RouteResult.swift`. 더미 데이터는 `Models/DummyData.swift`(지도), `Models/DummyData+Routes.swift`(경로 9조합) — 둘 다 실제 API 응답을 그대로 저장한 것.
+- 알고리즘 테스트 기대값: 작은 마을 최적 22칸 [2,3,1,4] · 눈 마을 최적 29칸 / 그리디 32칸 · 큰 도시 그리디 60칸(최적은 비트마스크 DP로 53칸, Day 4).
 
 ## 기기별 메모
 - MacBook: 시스템 JDK는 26뿐이지만 Gradle toolchain이 JDK 17을 받아 `./gradlew test` 통과. Xcode 27.2, iOS 27.2 시뮬레이터. Xcode 업데이트 후 `xcode-select`가 Command Line Tools로 돌아가 있으면 `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`로 고친다(사용자가 직접 실행).

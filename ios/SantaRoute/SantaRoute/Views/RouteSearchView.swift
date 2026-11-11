@@ -7,6 +7,8 @@ import SwiftUI
 struct RouteSearchView: View {
     @State private var maps: [GridMap] = DummyData.maps
     @State private var selectedMapId: Int = DummyData.maps[0].id
+    @State private var algorithm: Algorithm = .auto
+    @State private var outcome: Result<RouteResult, APIError>?
 
     private var selectedMap: GridMap? {
         maps.first { $0.id == selectedMapId }
@@ -14,14 +16,20 @@ struct RouteSearchView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                if let map = selectedMap {
-                    VStack(alignment: .leading, spacing: 16) {
-                        MapSummaryView(map: map)
-                        GridMapView(map: map)
-                        LegendView()
+            ScrollViewReader { proxy in
+                ScrollView {
+                    if let map = selectedMap {
+                        VStack(alignment: .leading, spacing: 16) {
+                            MapSummaryView(map: map)
+                            GridMapView(map: map)
+                            LegendView()
+                            AlgorithmPickerView(selection: $algorithm)
+                            searchButton(proxy: proxy)
+                            outcomeView
+                                .id("outcome")
+                        }
+                        .padding()
                     }
-                    .padding()
                 }
             }
             .navigationTitle("🎅 산타 네비")
@@ -35,6 +43,58 @@ struct RouteSearchView: View {
                     .pickerStyle(.menu)
                 }
             }
+            // 지도나 알고리즘을 바꾸면 이전 결과는 지운다
+            .onChange(of: selectedMapId) { outcome = nil }
+            .onChange(of: algorithm) { outcome = nil }
+        }
+    }
+
+    private func searchButton(proxy: ScrollViewProxy) -> some View {
+        Button {
+            search()
+            withAnimation { proxy.scrollTo("outcome", anchor: .bottom) }
+        } label: {
+            Text("🛷 경로 탐색")
+                .font(.headline)
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(.red)
+        .controlSize(.large)
+    }
+
+    @ViewBuilder
+    private var outcomeView: some View {
+        switch outcome {
+        case .success(let result):
+            ResultCardView(result: result)
+        case .failure(let error):
+            ErrorCardView(error: error)
+        case nil:
+            EmptyView()
+        }
+    }
+
+    private func search() {
+        // Day 3: 여기서 POST /api/routes 를 호출한다. 지금은 저장해 둔 실제 응답을 쓴다.
+        outcome = DummyData.routeOutcome(mapId: selectedMapId, algorithm: algorithm)
+    }
+}
+
+/// [완전탐색] [그리디] [자동추천]
+private struct AlgorithmPickerView: View {
+    @Binding var selection: Algorithm
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("알고리즘")
+                .font(.headline)
+            Picker("알고리즘", selection: $selection) {
+                ForEach(Algorithm.allCases) { algorithm in
+                    Text(algorithm.label).tag(algorithm)
+                }
+            }
+            .pickerStyle(.segmented)
         }
     }
 }
