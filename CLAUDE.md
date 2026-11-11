@@ -64,8 +64,8 @@ API
 | - | 10 | 2nd 멘토링 · 발표 · 출시 시도 | |
 
 ## 진행 상황
-- 현재: **Day 1** — iOS 격자 지도 화면(더미 데이터) 완료
-- 남은 Day 1 할 일: GitHub 비공개 저장소 연결
+- 현재: **Day 1 완료** — 지도 API, iOS 격자 지도 화면(더미 데이터), GitHub 연결
+- 원격 저장소: https://github.com/wncha17/santa-route-optimizer (비공개). 작업 단위마다 기능 브랜치에 커밋 → main에 합치기 → push.
 - 다음: Day 2 — 알고리즘 3종(BFS · 완전탐색 · 그리디) + `POST /api/routes` + 결과 카드. 시작할 때 `algorithm/` 진행 방식(직접 구현 vs Claude 작성)을 확정한다.
 
 ## 실행
@@ -78,3 +78,4 @@ API
 ## 기기별 메모
 - MacBook: 시스템 JDK는 26뿐이지만 Gradle toolchain이 JDK 17을 받아 `./gradlew test` 통과. Xcode 27.2, iOS 27.2 시뮬레이터. Xcode 업데이트 후 `xcode-select`가 Command Line Tools로 돌아가 있으면 `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`로 고친다(사용자가 직접 실행).
 - iMac: Xcode 미설치. 홈 폴더(~)에 커밋 0개인 git 저장소가 잡혀 있으니 정리가 필요하다.
+  - 이어가는 순서: Xcode 설치 → 홈 폴더 git 정리 → `gh` 설치·`gh auth login` → `gh repo clone wncha17/santa-route-optimizer` → IntelliJ로 `backend/`, Xcode로 `ios/SantaRoute/SantaRoute.xcodeproj` 열기.
