@@ -1,6 +1,6 @@
 # 산타 네비 (santa-route-optimizer)
 
-크리스마스 테마 10일 iOS 프로젝트(2026-11-11 ~ 11-20). 산타가 격자 지도 위 여러 집에 선물을 배달하는 경로를 탐색하고, 알고리즘별 시간복잡도·연산량을 비교해 최적 알고리즘을 추천한다.
+크리스마스 테마 10일 iOS 프로젝트(Day 1 = 2026-11-11, Day 1~9 개발, Day 10 발표). 산타가 격자 지도 위 여러 집에 선물을 배달하는 경로를 탐색하고, 알고리즘별 시간복잡도·연산량을 비교해 최적 알고리즘을 추천한다.
 목적은 2027년 1월 말 코딩테스트(Java) 대비 알고리즘 학습이다. 부차적인 기능은 최소로 한다.
 
 ## 작업 규칙
@@ -54,23 +54,27 @@ API
 요청·응답 형식, 에러 코드, 탐색 규칙(복귀 없음, 동률 처리), 더미 지도 격자는 `docs/API.md`가 기준이다.
 
 ## 일정
-- Day 1 (11/11): Step 0 Xcode 설치 · Step 1 폴더 정리 + git · Step 2 docs/API.md + 더미 지도 3개 · Step 3 GET/POST /api/maps + curl 확인 · Step 4 SwiftUI 프로젝트 + 더미 격자 지도 화면
-- Day 2 (11/12): Step 5 GridBfs → BruteForceTsp → GreedyTsp + JUnit · Step 6 POST /api/routes (연산 횟수·실행 시간·AUTO 추천) · Step 7 iOS 알고리즘 선택 버튼 + 결과 카드 (더미)
-- Day 3 (11/13): Step 8 URLSession(async/await) 연동 · Step 9 경로 강조 + 방문 순서 번호 · Step 10 체크포인트 시연
-- 이후 (Day 4~10): 다익스트라 + 힙(눈길 가중치), 비트마스크 DP O(K²·2^K)(집 11~16채), DFS flood fill(도달 불가 집), 크루스칼 MST(썰매 도로), 파라메트릭 서치(최소 연료), 누적합/투포인터(구간 누적 거리·도착 예정 시간), 시뮬레이션(이동 애니메이션)
+일별 계획·체크리스트·버릴 순서는 `docs/PLAN.md`가 기준이다. 진행하면서 그 파일의 체크박스를 갱신한다.
+
+| 페이즈 | Day | 체크포인트 | 내용 |
+|---|---|---|---|
+| P1 핵심 화면 | 1~3 | CP1(Day 1), **CP2 핵심 화면 작동(Day 3)** | BFS · 완전탐색 · 그리디, 경로 탐색 화면 |
+| P2 핵심+부가 | 4~6 | CP3 화면 설계(Day 5), 1st 멘토링(Day 6) | 비트마스크 DP · 알고리즘 비교 탭, 다익스트라(눈길), DFS · 지도 만들기 탭 |
+| P3 마무리 | 7~9 | CP4 회고(Day 7), CP5 발표 준비(Day 9) | 시뮬레이션 · 누적합, 선택 알고리즘, 배포 시도 |
+| - | 10 | 2nd 멘토링 · 발표 · 출시 시도 | |
 
 ## 진행 상황
-- [x] Step 0: MacBook은 Xcode 27.1 + iOS 27 시뮬레이터 확인 / iMac은 아직 미설치
-- [x] Step 1: 폴더 정리(backend/, ios/, docs/) + git 저장소 생성
-- [ ] Step 1-추가: 기기 간 동기화용 GitHub 비공개 저장소 연결
-- [x] Step 2: docs/API.md 명세 + 더미 지도 3개 설계 (도달 가능 여부, 그리디 vs 최적 차이 검증 완료)
-- [x] Step 3: GET/POST /api/maps + 더미 지도 자동 등록 + GridMap 파싱 테스트, curl 확인 완료
-- [ ] Step 4: SwiftUI 프로젝트 + 더미 격자 지도 화면
+- 현재: **Day 1** — iOS 격자 지도 화면(더미 데이터) 완료
+- 남은 Day 1 할 일: GitHub 비공개 저장소 연결
+- 다음: Day 2 — 알고리즘 3종(BFS · 완전탐색 · 그리디) + `POST /api/routes` + 결과 카드. 시작할 때 `algorithm/` 진행 방식(직접 구현 vs Claude 작성)을 확정한다.
 
 ## 실행
 - 백엔드: `cd backend && ./gradlew bootRun` (포트 8080). Claude는 `.claude/launch.json`의 `backend` 설정으로 띄운다.
 - 테스트: `cd backend && ./gradlew test`
+- iOS: Xcode에서 `ios/SantaRoute/SantaRoute.xcodeproj`를 열고 시뮬레이터에서 ⌘R.
+  - Xcode 27 새 프로젝트 형식(`project.xcproj`)이고 `SantaRoute/` 폴더가 동기화 폴더라, 이 폴더에 `.swift` 파일을 넣으면 프로젝트에 자동으로 들어간다.
+  - 화면 구성: `ContentView` → `Views/RouteSearchView`(핵심 화면) → `Views/GridMapView`. 모델은 `Models/GridMap.swift`, 더미 데이터는 `Models/DummyData.swift`(실제 `GET /api/maps` 응답 그대로).
 
 ## 기기별 메모
-- MacBook: 시스템 JDK는 26뿐이지만 Gradle toolchain이 JDK 17을 받아 `./gradlew test` 통과.
+- MacBook: 시스템 JDK는 26뿐이지만 Gradle toolchain이 JDK 17을 받아 `./gradlew test` 통과. Xcode 27.2, iOS 27.2 시뮬레이터. Xcode 업데이트 후 `xcode-select`가 Command Line Tools로 돌아가 있으면 `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`로 고친다(사용자가 직접 실행).
 - iMac: Xcode 미설치. 홈 폴더(~)에 커밋 0개인 git 저장소가 잡혀 있으니 정리가 필요하다.
