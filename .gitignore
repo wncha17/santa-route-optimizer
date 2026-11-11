@@ -1,0 +1,17 @@
+# backend/ 는 backend/.gitignore 를 따로 씀
+
+### macOS ###
+.DS_Store
+
+### IntelliJ (루트를 열었을 때) ###
+.idea/
+*.iml
+
+### Xcode (ios/) ###
+xcuserdata/
+DerivedData/
+*.xcuserstate
+.build/
+
+### Claude Code 개인 설정 ###
+.claude/settings.local.json
