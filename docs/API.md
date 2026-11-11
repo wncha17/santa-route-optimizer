@@ -127,8 +127,8 @@
   ],
   "timeComplexity": "O(K!·K)",
   "estimatedOperations": 96,
-  "operations": 64,
-  "elapsedMs": 0.3,
+  "operations": 54,
+  "elapsedMs": 0.003,
   "optimalGuaranteed": true
 }
 ```
@@ -143,7 +143,7 @@
 | `path` | 출발점부터 마지막 집까지 실제로 지나가는 칸 목록. 길이 = `totalDistance + 1` |
 | `timeComplexity` | 실행한 방문 순서 알고리즘의 시간복잡도 |
 | `estimatedOperations` | 공식으로 계산한 예상 연산 수 (완전탐색 K!·K, 그리디 K²) |
-| `operations` | 실제로 센 연산 수. 거리표 `d[i][j]`를 한 번 읽을 때 1회 (구현과 가지치기에 따라 다름). 예: 집 4채를 가지치기 없이 백트래킹하면 4+12+24+24 = 64회 |
+| `operations` | 실제로 센 연산 수. 거리표 `d[i][j]`를 한 번 읽을 때 1회 (구현과 가지치기에 따라 다름). 예: 집 4채 완전탐색은 공식 96회, 가지치기 없는 백트래킹 4+12+24+24 = 64회, 가지치기를 넣은 현재 구현 54회. 그리디는 K+(K-1)+…+1 회 |
 | `elapsedMs` | 방문 순서 알고리즘 실행 시간(ms). 실행 환경마다 다르다. |
 | `optimalGuaranteed` | 최적 경로가 보장되는지 (완전탐색 `true`, 그리디 `false`) |
 
