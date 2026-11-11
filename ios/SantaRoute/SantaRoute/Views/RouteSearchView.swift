@@ -1,62 +1,99 @@
 import SwiftUI
 
 /// 핵심 화면: 경로 탐색.
-/// Day 1: 지도 선택 + 격자 지도 (더미 데이터)
-/// Day 2: 알고리즘 선택 + 경로 탐색 버튼 + 결과 카드
-/// Day 3: API 연동 + 경로 강조
+/// 지도 선택 → 알고리즘 선택 → 경로 탐색 → 지도 위 경로 + 결과 카드
 struct RouteSearchView: View {
-    @State private var maps: [GridMap] = DummyData.maps
-    @State private var selectedMapId: Int = DummyData.maps[0].id
+    // 지도 목록 (GET /api/maps)
+    @State private var maps: [GridMap] = []
+    @State private var selectedMapId: Int = 0
+    @State private var mapsError: APIError?
+
+    // 경로 탐색 (POST /api/routes)
     @State private var algorithm: Algorithm = .auto
     @State private var outcome: Result<RouteResult, APIError>?
+    @State private var isSearching = false
 
     private var selectedMap: GridMap? {
         maps.first { $0.id == selectedMapId }
     }
 
+    /// 지금 지도에 그릴 경로 (성공했을 때만)
+    private var route: RouteResult? {
+        if case .success(let result) = outcome, result.mapId == selectedMapId {
+            return result
+        }
+        return nil
+    }
+
     var body: some View {
         NavigationStack {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    if let map = selectedMap {
-                        VStack(alignment: .leading, spacing: 16) {
-                            MapSummaryView(map: map)
-                            GridMapView(map: map)
-                            LegendView()
-                            AlgorithmPickerView(selection: $algorithm)
-                            searchButton(proxy: proxy)
-                            outcomeView
-                                .id("outcome")
-                        }
-                        .padding()
-                    }
-                }
-            }
-            .navigationTitle("🎅 산타 네비")
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Picker("지도", selection: $selectedMapId) {
-                        ForEach(maps) { map in
-                            Text(map.name).tag(map.id)
+            content
+                .navigationTitle("🎅 산타 네비")
+                .toolbar {
+                    if !maps.isEmpty {
+                        ToolbarItem(placement: .primaryAction) {
+                            Picker("지도", selection: $selectedMapId) {
+                                ForEach(maps) { map in
+                                    Text(map.name).tag(map.id)
+                                }
+                            }
+                            .pickerStyle(.menu)
                         }
                     }
-                    .pickerStyle(.menu)
                 }
+                // 지도나 알고리즘을 바꾸면 이전 결과는 지운다
+                .onChange(of: selectedMapId) { outcome = nil }
+                .onChange(of: algorithm) { outcome = nil }
+        }
+        .task { await loadMaps() }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if let map = selectedMap {
+            // 결과가 나와도 자동 스크롤하지 않는다: 경로가 그려진 지도가 가려지지 않게
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    MapSummaryView(map: map)
+                    GridMapView(map: map, route: route)
+                    LegendView(showsRoute: route != nil)
+                    AlgorithmPickerView(selection: $algorithm)
+                    searchButton
+                    outcomeView
+                }
+                .padding()
             }
-            // 지도나 알고리즘을 바꾸면 이전 결과는 지운다
-            .onChange(of: selectedMapId) { outcome = nil }
-            .onChange(of: algorithm) { outcome = nil }
+            .refreshable { await loadMaps() } // 아래로 당기면 지도 목록 새로고침
+        } else if let mapsError {
+            ContentUnavailableView {
+                Label("지도를 불러오지 못했어요", systemImage: "wifi.exclamationmark")
+            } description: {
+                Text(mapsError.message)
+            } actions: {
+                Button("다시 시도") {
+                    Task { await loadMaps() }
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        } else {
+            ProgressView("지도를 불러오는 중…")
         }
     }
 
-    private func searchButton(proxy: ScrollViewProxy) -> some View {
+    private var searchButton: some View {
         Button {
-            search()
-            withAnimation { proxy.scrollTo("outcome", anchor: .bottom) }
+            guard !isSearching else { return } // 탐색 중에는 다시 누르지 않게 (disabled 는 버튼 색이 사라져서 안 씀)
+            Task { await search() }
         } label: {
-            Text("🛷 경로 탐색")
-                .font(.headline)
-                .frame(maxWidth: .infinity)
+            HStack(spacing: 8) {
+                if isSearching {
+                    ProgressView()
+                        .tint(.white)
+                }
+                Text(isSearching ? "탐색 중…" : "🛷 경로 탐색")
+            }
+            .font(.headline)
+            .frame(maxWidth: .infinity)
         }
         .buttonStyle(.borderedProminent)
         .tint(.red)
@@ -75,9 +112,39 @@ struct RouteSearchView: View {
         }
     }
 
-    private func search() {
-        // Day 3: 여기서 POST /api/routes 를 호출한다. 지금은 저장해 둔 실제 응답을 쓴다.
-        outcome = DummyData.routeOutcome(mapId: selectedMapId, algorithm: algorithm)
+    // MARK: - API
+
+    private func loadMaps() async {
+        do {
+            let loaded = try await APIClient.shared.fetchMaps()
+            maps = loaded
+            mapsError = nil
+            // 처음 불러왔거나, 고른 지도가 사라졌으면 첫 지도를 고른다
+            if !loaded.contains(where: { $0.id == selectedMapId }) {
+                selectedMapId = loaded.first?.id ?? 0
+            }
+        } catch {
+            mapsError = error as? APIError
+                ?? APIError(code: "UNKNOWN", message: error.localizedDescription)
+        }
+    }
+
+    private func search() async {
+        let mapId = selectedMapId
+        let requested = algorithm
+        isSearching = true
+        defer { isSearching = false }
+
+        let result: Result<RouteResult, APIError>
+        do {
+            result = .success(try await APIClient.shared.searchRoute(mapId: mapId, algorithm: requested))
+        } catch {
+            result = .failure(error as? APIError
+                ?? APIError(code: "UNKNOWN", message: error.localizedDescription))
+        }
+        // 기다리는 동안 지도나 알고리즘을 바꿨으면 늦게 온 결과는 버린다
+        guard mapId == selectedMapId, requested == algorithm else { return }
+        withAnimation { outcome = result }
     }
 }
 
@@ -116,11 +183,25 @@ private struct MapSummaryView: View {
 
 /// 지도 기호 설명
 private struct LegendView: View {
+    let showsRoute: Bool
+
     var body: some View {
-        HStack(spacing: 16) {
-            Text("🎅 출발점")
-            Text("🏠 집(번호)")
-            Text("🌲 건물 · 통과 불가")
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 16) {
+                Text("🎅 출발점")
+                Text("🏠 집 (빨간 번호)")
+                Text("🌲 건물 · 통과 불가")
+            }
+            if showsRoute {
+                HStack(spacing: 4) {
+                    Text("1")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 4)
+                        .background(Capsule().fill(MapColor.stepBadge))
+                    Text("방문 순서 · 빨간 선은 산타가 지나가는 길")
+                }
+            }
         }
         .font(.caption)
         .foregroundStyle(.secondary)

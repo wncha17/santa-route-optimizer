@@ -1,8 +1,8 @@
 import Foundation
 
-/// 서버 없이 화면을 그리기 위한 더미 데이터.
-/// mapsJSON 은 실제 서버의 GET /api/maps 응답을 그대로 붙여넣은 것이라,
-/// Day 3에 API로 바꿔도 디코딩 코드는 그대로 쓸 수 있다.
+/// #Preview 전용 지도 예시. 앱 실행 중에는 APIClient 가 서버에서 받아 온다.
+/// mapsJSON 은 실제 서버의 GET /api/maps 응답을 그대로 붙여넣은 것이다.
+/// (Day 1~2에는 서버 없이 화면을 그리는 더미로 썼다.)
 enum DummyData {
 
     static let maps: [GridMap] = {
