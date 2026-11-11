@@ -17,6 +17,7 @@
 santa-route-optimizer/
 ├── backend/        Spring Boot 4.1 + Java 17 (Gradle)
 │   └── .../santa_route_optimizer/
+│       ├── common/     에러 코드 · 예외 · 전역 예외 처리
 │       ├── map/        지도 CRUD (Controller · Service · Repository)
 │       ├── route/      경로 탐색 API
 │       └── algorithm/  순수 Java 알고리즘
@@ -49,7 +50,8 @@ API
 | POST | /api/maps | 지도 생성 |
 | POST | /api/routes | 경로 탐색 `{ mapId, algorithm: BRUTE_FORCE / GREEDY / AUTO }` |
 
-더미 지도: 작은 마을(집 4채), 눈 마을(7채), 큰 도시(12채, 그리디가 추천되는 케이스)
+더미 지도: 작은 마을(집 4채), 눈 마을(7채, 그리디가 최적이 아닌 케이스), 큰 도시(12채, 그리디가 추천되는 케이스)
+요청·응답 형식, 에러 코드, 탐색 규칙(복귀 없음, 동률 처리), 더미 지도 격자는 `docs/API.md`가 기준이다.
 
 ## 일정
 - Day 1 (11/11): Step 0 Xcode 설치 · Step 1 폴더 정리 + git · Step 2 docs/API.md + 더미 지도 3개 · Step 3 GET/POST /api/maps + curl 확인 · Step 4 SwiftUI 프로젝트 + 더미 격자 지도 화면
@@ -61,7 +63,13 @@ API
 - [x] Step 0: MacBook은 Xcode 27.1 + iOS 27 시뮬레이터 확인 / iMac은 아직 미설치
 - [x] Step 1: 폴더 정리(backend/, ios/, docs/) + git 저장소 생성
 - [ ] Step 1-추가: 기기 간 동기화용 GitHub 비공개 저장소 연결
-- [ ] Step 2 ~ 4
+- [x] Step 2: docs/API.md 명세 + 더미 지도 3개 설계 (도달 가능 여부, 그리디 vs 최적 차이 검증 완료)
+- [x] Step 3: GET/POST /api/maps + 더미 지도 자동 등록 + GridMap 파싱 테스트, curl 확인 완료
+- [ ] Step 4: SwiftUI 프로젝트 + 더미 격자 지도 화면
+
+## 실행
+- 백엔드: `cd backend && ./gradlew bootRun` (포트 8080). Claude는 `.claude/launch.json`의 `backend` 설정으로 띄운다.
+- 테스트: `cd backend && ./gradlew test`
 
 ## 기기별 메모
 - MacBook: 시스템 JDK는 26뿐이지만 Gradle toolchain이 JDK 17을 받아 `./gradlew test` 통과.
