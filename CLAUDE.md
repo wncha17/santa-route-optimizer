@@ -23,7 +23,7 @@ santa-route-optimizer/
 │       ├── route/      경로 탐색 API
 │       └── algorithm/  순수 Java 알고리즘
 ├── ios/SantaRoute/ SwiftUI
-└── docs/API.md     API 명세
+└── docs/           API.md(명세) · PLAN.md(일정) · STUDY-PHASE1.md(Phase 1 학습 노트, 이미지는 docs/images/)
 ```
 
 ## 도메인
