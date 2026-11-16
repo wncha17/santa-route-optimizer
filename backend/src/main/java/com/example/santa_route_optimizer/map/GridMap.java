@@ -80,6 +80,20 @@ public class GridMap {
         this.id = id;
     }
 
+    /** 저장하지 않고 격자만 검사할 때 쓴다 (지도 만들기 화면). 이름은 저장할 때 따로 검사한다. */
+    static GridMap forCheck(List<String> grid) {
+        return new GridMap("검사용", grid);
+    }
+
+    /** 코테 입력처럼 char[][] 로 바꾼다. 알고리즘은 이 형태를 받는다. */
+    public char[][] toCharGrid() {
+        char[][] cells = new char[rows][];
+        for (int r = 0; r < rows; r++) {
+            cells[r] = grid.get(r).toCharArray();
+        }
+        return cells;
+    }
+
     private static void validateName(String name) {
         if (name == null || name.isBlank()) {
             throw invalid("지도 이름을 입력해 주세요");

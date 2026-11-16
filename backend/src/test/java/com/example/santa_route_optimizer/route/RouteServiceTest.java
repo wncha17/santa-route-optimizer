@@ -23,6 +23,7 @@ class RouteServiceTest {
     /** 집 19채, 모두 길로 이어진 지도 — 비트마스크 DP도 1억 회를 넘는 크기 */
     private static final List<String> HUGE_TOWN = List.of("SHHHHHHHHH", "HHHHHHHHHH");
 
+    private MapRepository mapRepository;
     private MapService mapService;
     private RouteService routeService;
     private long smallId;
@@ -33,7 +34,8 @@ class RouteServiceTest {
 
     @BeforeEach
     void setUp() {
-        mapService = new MapService(new MapRepository());
+        mapRepository = new MapRepository();
+        mapService = new MapService(mapRepository);
         routeService = new RouteService(mapService);
         smallId = mapService.create("작은 마을", List.of(TestMaps.SMALL_VILLAGE)).getId();
         snowId = mapService.create("눈 마을", List.of(TestMaps.SNOW_VILLAGE)).getId();
@@ -146,7 +148,8 @@ class RouteServiceTest {
     @Test
     @DisplayName("갈 수 없는 집이 있으면 UNREACHABLE_HOUSE")
     void unreachableHouse() {
-        long id = mapService.create("막힌 마을", List.of("S#H", "##.", "H..")).getId();
+        // 지도 생성 API 는 이제 이런 지도를 거절한다. 경로 탐색의 방어 검사를 보려고 저장소에 직접 넣는다.
+        long id = mapRepository.save(new GridMap("막힌 마을", List.of("S#H", "##.", "H.."))).getId();
 
         assertThatThrownBy(() -> routeService.search(new RouteRequest(id, Algorithm.AUTO)))
                 .hasMessage("출발점에서 갈 수 없는 집이 있어요: 1, 2번")
