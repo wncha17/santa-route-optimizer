@@ -35,7 +35,7 @@ struct CompareView: View {
                     MapSummaryView(map: map)
                     switch outcome {
                     case .success(let result) where result.mapId == map.id:
-                        CompareResultView(result: result)
+                        CompareResultView(result: result, map: map)
                     case .failure(let error):
                         ErrorCardView(error: error)
                     default:
@@ -71,6 +71,7 @@ struct CompareView: View {
 /// 추천 카드 + 연산 수 차트 + 알고리즘별 결과
 private struct CompareResultView: View {
     let result: CompareResult
+    let map: GridMap
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -80,18 +81,77 @@ private struct CompareResultView: View {
                 Text(result.recommendReason)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                Text("거리표: \(result.distanceAlgorithm.label) · \(result.distanceComplexity)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
             .padding()
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 16).fill(.green.opacity(0.1)))
+
+            if let check = result.bfsCheck {
+                BfsCheckCard(check: check)
+            }
 
             OperationsChart(results: result.results)
 
             ForEach(result.results) { item in
                 AlgorithmRow(item: item,
                              recommended: item.algorithm == result.recommendedAlgorithm,
-                             optimalDistance: result.optimalDistance)
+                             optimalDistance: result.optimalDistance,
+                             map: map)
             }
+        }
+    }
+}
+
+/// 눈길 지도: 거리표를 BFS(칸 수)로 만들면 vs 다익스트라(비용)로 만들면
+private struct BfsCheckCard: View {
+    let check: BfsCheck
+
+    private var loss: Int { check.bfsTotalDistance - check.dijkstraTotalDistance }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("❄️ 왜 다익스트라인가")
+                    .font(.headline)
+                Text("눈길이 있으면 칸 수가 적은 길이 가장 싼 길이 아니다. 같은 \(check.algorithm.label)로 거리표만 바꿔 풀어 봤다.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            row(title: "BFS 거리표 (칸 수)",
+                order: check.bfsVisitOrder,
+                value: "\(check.bfsCellCount)칸 → 실제 비용 \(check.bfsTotalDistance)",
+                color: .orange)
+            row(title: "다익스트라 거리표 (비용)",
+                order: check.dijkstraVisitOrder,
+                value: "비용 \(check.dijkstraTotalDistance) ✅",
+                color: .green)
+            if loss > 0 {
+                Text("BFS를 믿으면 비용이 \(loss) 더 든다")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(.orange)
+            }
+        }
+        .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 16).fill(MapColor.snow.opacity(0.35)))
+    }
+
+    private func row(title: String, order: [Int], value: String, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Text(title)
+                    .font(.subheadline.bold())
+                Spacer()
+                Text(value)
+                    .font(.subheadline.bold().monospacedDigit())
+                    .foregroundStyle(color)
+            }
+            Text((["🎅"] + order.map(String.init)).joined(separator: "→"))
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
         }
     }
 }
@@ -189,6 +249,7 @@ private struct AlgorithmRow: View {
     let item: AlgorithmResult
     let recommended: Bool
     let optimalDistance: Int?
+    let map: GridMap
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -239,7 +300,7 @@ private struct AlgorithmRow: View {
             if distance == optimal {
                 Text("✅ 최적").foregroundStyle(.green)
             } else {
-                Text("최적보다 +\(distance - optimal)칸").foregroundStyle(.orange)
+                Text("최적보다 +\(distance - optimal)\(map.hasSnow ? "" : "칸")").foregroundStyle(.orange)
             }
         } else {
             Text("최적 미확인").foregroundStyle(.secondary)
@@ -249,7 +310,7 @@ private struct AlgorithmRow: View {
     private var stats: some View {
         Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
             if let distance = item.totalDistance {
-                statRow("총 거리", "\(distance)칸")
+                statRow("총 거리", map.distanceText(distance))
             }
             statRow("연산 수", "예상 \(item.estimatedOperations.formatted())회 · 실제 \((item.operations ?? 0).formatted())회")
             if let elapsed = item.elapsedMs {

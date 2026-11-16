@@ -23,3 +23,21 @@ struct GridMap: Codable, Hashable, Identifiable {
     let start: Point
     let houses: [House]
 }
+
+extension GridMap {
+    /// 그 칸의 문자 (S, H, ., #, *)
+    func symbol(at point: Point) -> Character {
+        let row = Array(grid[point.row])
+        return row[point.col]
+    }
+
+    /// 눈길(*, 이동 비용 3)이 하나라도 있는지
+    var hasSnow: Bool {
+        grid.contains { $0.contains("*") }
+    }
+
+    /// 거리(이동 비용) 표기. 눈길이 없으면 비용 = 칸 수라서 "22칸", 있으면 칸 수와 다르니 "비용 31"
+    func distanceText(_ distance: Int) -> String {
+        hasSnow ? "비용 \(distance)" : "\(distance)칸"
+    }
+}

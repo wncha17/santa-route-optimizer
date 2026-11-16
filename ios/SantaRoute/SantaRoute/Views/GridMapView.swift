@@ -3,9 +3,9 @@ import SwiftUI
 /// 격자 지도. 경로(route)가 있으면 지나가는 칸을 칠하고, 선과 방문 순서 번호를 그린다.
 ///
 /// 세 겹으로 그린다.
-/// ① 바닥: 도로 · 건물 · 경로가 지나가는 칸의 색
+/// ① 바닥: 도로 · 건물 · 눈길 · 경로가 지나가는 칸의 색
 /// ② 경로 선: 칸 가운데를 이은 빨간 선
-/// ③ 기호: 🎅 🏠 🌲 와 번호 (빨강 = 집 번호, 초록 = 방문 순서)
+/// ③ 기호: 🎅 🏠 🌲 ❄️ 와 번호 (빨강 = 집 번호, 초록 = 방문 순서)
 struct GridMapView: View {
     let map: GridMap
     var route: RouteResult? = nil
@@ -52,8 +52,11 @@ struct GridMapView: View {
     }
 
     private func floorColor(_ symbol: Character, onPath: Bool) -> Color {
-        if symbol == "#" { return MapColor.building }
-        return onPath ? MapColor.routeCell : MapColor.road
+        switch symbol {
+        case "#": MapColor.building
+        case "*": onPath ? MapColor.snowRouteCell : MapColor.snow // 경로가 지나가도 눈길인 걸 알아볼 수 있게
+        default: onPath ? MapColor.routeCell : MapColor.road
+        }
     }
 }
 
@@ -114,7 +117,14 @@ private struct SymbolCellView: View {
     var body: some View {
         Color.clear
             .overlay {
-                if let emoji {
+                if symbol == "*" {
+                    // 눈길은 작고 흐리게: 경로 선이 위에 보이도록
+                    Text("❄️")
+                        .font(.system(size: 60))
+                        .minimumScaleFactor(0.1)
+                        .padding(8)
+                        .opacity(0.45)
+                } else if let emoji {
                     Text(emoji)
                         .font(.system(size: 60))
                         .minimumScaleFactor(0.1)
@@ -165,6 +175,8 @@ enum MapColor {
     static let stepBadge = Color(red: 0.10, green: 0.55, blue: 0.25)
     static let route = Color(red: 0.85, green: 0.15, blue: 0.20)
     static let routeCell = Color(red: 1.0, green: 0.90, blue: 0.90)
+    static let snow = Color(red: 0.80, green: 0.90, blue: 1.0)
+    static let snowRouteCell = Color(red: 0.88, green: 0.82, blue: 0.95) // 눈길 + 경로: 파랑과 분홍 사이
 }
 
 #Preview("경로 없음") {

@@ -48,7 +48,7 @@ struct RouteSearchView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     MapSummaryView(map: map)
                     GridMapView(map: map, route: route)
-                    LegendView(showsRoute: route != nil)
+                    LegendView(showsRoute: route != nil, showsSnow: map.hasSnow)
                     AlgorithmPickerView(selection: $algorithm)
                     searchButton
                     outcomeView
@@ -85,7 +85,7 @@ struct RouteSearchView: View {
     private var outcomeView: some View {
         switch outcome {
         case .success(let result):
-            ResultCardView(result: result)
+            ResultCardView(result: result, map: selectedMap)
         case .failure(let error):
             ErrorCardView(error: error)
         case nil:
@@ -133,6 +133,7 @@ private struct AlgorithmPickerView: View {
 /// 지도 기호 설명
 private struct LegendView: View {
     let showsRoute: Bool
+    let showsSnow: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -140,6 +141,14 @@ private struct LegendView: View {
                 Text("🎅 출발점")
                 Text("🏠 집 (빨간 번호)")
                 Text("🌲 건물 · 통과 불가")
+            }
+            if showsSnow {
+                HStack(spacing: 4) {
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(MapColor.snow)
+                        .frame(width: 12, height: 12)
+                    Text("❄️ 눈길 · 지나갈 수 있지만 1칸 비용 3 (도로는 1)")
+                }
             }
             if showsRoute {
                 HStack(spacing: 4) {

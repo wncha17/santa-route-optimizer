@@ -27,7 +27,21 @@ enum Algorithm: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// 거리표를 만든 알고리즘. 눈길이 없으면 BFS, 있으면 다익스트라.
+enum DistanceAlgorithm: String, Codable {
+    case bfs = "BFS"
+    case dijkstra = "DIJKSTRA"
+
+    var label: String {
+        switch self {
+        case .bfs: "BFS"
+        case .dijkstra: "다익스트라"
+        }
+    }
+}
+
 /// POST /api/routes 응답. (docs/API.md "경로 탐색")
+/// totalDistance 는 이동 비용 (도로 1, 눈길 3). 눈길이 없으면 칸 수와 같다.
 struct RouteResult: Codable, Hashable {
     let mapId: Int
     let requestedAlgorithm: Algorithm
@@ -42,6 +56,8 @@ struct RouteResult: Codable, Hashable {
     let operations: Int
     let elapsedMs: Double
     let optimalGuaranteed: Bool
+    let distanceAlgorithm: DistanceAlgorithm
+    let distanceComplexity: String
 }
 
 /// POST /api/routes/compare 응답. (docs/API.md "알고리즘 비교")
@@ -52,6 +68,19 @@ struct CompareResult: Codable, Hashable {
     let recommendReason: String
     let optimalDistance: Int?          // 최적을 보장하는 알고리즘이 하나도 못 돌았으면 nil
     let results: [AlgorithmResult]
+    let distanceAlgorithm: DistanceAlgorithm
+    let distanceComplexity: String
+    let bfsCheck: BfsCheck?            // 눈길 지도에서만 온다
+}
+
+/// 눈길 지도에서 "거리표를 BFS(칸 수)로 만들었다면?" vs 다익스트라
+struct BfsCheck: Codable, Hashable {
+    let algorithm: Algorithm
+    let bfsVisitOrder: [Int]
+    let bfsCellCount: Int              // BFS 가 보기에는 이만큼 (칸 수)
+    let bfsTotalDistance: Int          // 그 길을 실제로 걸으면 드는 비용
+    let dijkstraVisitOrder: [Int]
+    let dijkstraTotalDistance: Int     // 정답
 }
 
 /// 비교 결과의 한 줄. TOO_SLOW 면 실행하지 않아서 실행 결과 필드가 nil 이다.

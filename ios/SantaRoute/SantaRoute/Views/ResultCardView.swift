@@ -3,6 +3,7 @@ import SwiftUI
 /// 경로 탐색 결과 카드: 추천 · 방문 순서 · 거리 · 복잡도 · 연산 수 · 실행 시간 · 최적 여부
 struct ResultCardView: View {
     let result: RouteResult
+    var map: GridMap? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -66,12 +67,23 @@ struct ResultCardView: View {
 
     private var stats: some View {
         Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
-            statRow("총 거리", "\(result.totalDistance)칸")
+            statRow("총 거리", distanceText)
+            statRow("거리표", "\(result.distanceAlgorithm.label) · \(result.distanceComplexity)")
             statRow("시간복잡도", result.timeComplexity)
             statRow("연산 수", "예상 \(result.estimatedOperations.formatted())회 · 실제 \(result.operations.formatted())회")
             statRow("실행 시간", String(format: "%.3fms", result.elapsedMs))
         }
         .font(.subheadline)
+    }
+
+    /// 눈길이 없으면 "22칸", 있으면 "비용 31 (27칸 · 눈길 2칸)"
+    private var distanceText: String {
+        guard let map, map.hasSnow else {
+            return "\(result.totalDistance)칸"
+        }
+        let moves = result.path.dropFirst()
+        let snowCells = moves.filter { map.symbol(at: $0) == "*" }.count
+        return "비용 \(result.totalDistance) (\(moves.count)칸 · 눈길 \(snowCells)칸)"
     }
 
     private func statRow(_ title: String, _ value: String) -> some View {
