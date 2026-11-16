@@ -33,6 +33,16 @@ class GridMapTest {
     }
 
     @Test
+    @DisplayName("눈길 * 은 쓸 수 있는 문자다. 하나라도 있으면 hasSnow")
+    void acceptsSnow() {
+        GridMap snowy = new GridMap("눈길", List.of("S*H"));
+        GridMap plain = new GridMap("도로", List.of("S.H"));
+
+        assertThat(snowy.hasSnow()).isTrue();
+        assertThat(plain.hasSnow()).isFalse();
+    }
+
+    @Test
     @DisplayName("출발점이 없으면 INVALID_MAP")
     void rejectsMissingStart() {
         assertInvalid(List.of("..H", "..."), "출발점 S는 정확히 1개");

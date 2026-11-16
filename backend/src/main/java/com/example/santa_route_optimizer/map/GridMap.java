@@ -4,6 +4,7 @@ import com.example.santa_route_optimizer.common.ApiException;
 import com.example.santa_route_optimizer.common.ErrorCode;
 import java.util.ArrayList;
 import java.util.List;
+import lombok.AccessLevel;
 import lombok.Getter;
 
 /**
@@ -26,6 +27,8 @@ public class GridMap {
     private final int cols;
     private final Point start;
     private final List<House> houses;
+    @Getter(AccessLevel.NONE) // isSnow() 대신 아래 hasSnow() 를 쓴다
+    private final boolean snow; // 눈길(*)이 하나라도 있으면 true → 거리표를 다익스트라로 만든다
 
     public GridMap(String name, List<String> grid) {
         validateName(name);
@@ -39,6 +42,7 @@ public class GridMap {
         // 행 우선으로 훑으면 집 번호가 자연스럽게 1, 2, 3... 순서가 된다
         Point foundStart = null;
         int startCount = 0;
+        boolean foundSnow = false;
         List<House> foundHouses = new ArrayList<>();
         for (int r = 0; r < rows; r++) {
             for (int c = 0; c < cols; c++) {
@@ -49,9 +53,10 @@ public class GridMap {
                         startCount++;
                     }
                     case 'H' -> foundHouses.add(new House(foundHouses.size() + 1, r, c));
+                    case '*' -> foundSnow = true;
                     case '.', '#' -> { }
                     default -> throw invalid(
-                            "허용되지 않는 문자 '%c' (row=%d, col=%d). S, H, ., # 만 쓸 수 있어요", ch, r, c);
+                            "허용되지 않는 문자 '%c' (row=%d, col=%d). S, H, ., #, * 만 쓸 수 있어요", ch, r, c);
                 }
             }
         }
@@ -64,6 +69,11 @@ public class GridMap {
         }
         this.start = foundStart;
         this.houses = List.copyOf(foundHouses);
+        this.snow = foundSnow;
+    }
+
+    public boolean hasSnow() {
+        return snow;
     }
 
     void assignId(long id) {

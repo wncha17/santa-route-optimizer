@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import com.example.santa_route_optimizer.algorithm.GridDijkstra;
 import com.example.santa_route_optimizer.algorithm.TestMaps;
 import com.example.santa_route_optimizer.common.ApiException;
 import com.example.santa_route_optimizer.common.ErrorCode;
@@ -28,6 +29,7 @@ class RouteServiceTest {
     private long snowId;
     private long cityId;
     private long hugeId;
+    private long snowstormId;
 
     @BeforeEach
     void setUp() {
@@ -37,6 +39,7 @@ class RouteServiceTest {
         snowId = mapService.create("눈 마을", List.of(TestMaps.SNOW_VILLAGE)).getId();
         cityId = mapService.create("큰 도시", List.of(TestMaps.BIG_CITY)).getId();
         hugeId = mapService.create("거대 마을", HUGE_TOWN).getId();
+        snowstormId = mapService.create("눈보라 마을", List.of(TestMaps.SNOWSTORM_VILLAGE)).getId();
     }
 
     // ---- 추천 규칙 ----
@@ -66,7 +69,23 @@ class RouteServiceTest {
         assertThat(response.estimatedOperations()).isEqualTo(96);
         assertThat(response.operations()).isEqualTo(54);
         assertThat(response.optimalGuaranteed()).isTrue();
+        assertThat(response.distanceAlgorithm()).isEqualTo(DistanceAlgorithm.BFS);
+        assertThat(response.distanceComplexity()).isEqualTo("O(K·R·C)");
         assertValidPath(response, mapService.getById(smallId));
+    }
+
+    @Test
+    @DisplayName("눈보라 마을 + AUTO → 거리표는 다익스트라, 완전탐색으로 비용 31, 경로 비용 합 = 31")
+    void autoOnSnowstormUsesDijkstra() {
+        RouteResponse response = routeService.search(new RouteRequest(snowstormId, Algorithm.AUTO));
+
+        assertThat(response.distanceAlgorithm()).isEqualTo(DistanceAlgorithm.DIJKSTRA);
+        assertThat(response.distanceComplexity()).isEqualTo("O(K·R·C·log(R·C))");
+        assertThat(response.usedAlgorithm()).isEqualTo(Algorithm.BRUTE_FORCE);
+        assertThat(response.visitOrder()).containsExactly(2, 5, 6, 4, 1, 3);
+        assertThat(response.totalDistance()).isEqualTo(31);
+        assertThat(response.operations()).isEqualTo(684);
+        assertValidPath(response, mapService.getById(snowstormId));
     }
 
     @Test
@@ -169,11 +188,30 @@ class RouteServiceTest {
     }
 
     @Test
-    @DisplayName("비교 · 눈 마을: 세 알고리즘 모두 실행, 완전탐색 = DP = 29칸, 그리디 32칸")
+    @DisplayName("비교 · 눈보라 마을: BFS 로 순서를 정하면 26칸·비용 36, 다익스트라로 정하면 비용 31")
+    void compareSnowstormHasBfsCheck() {
+        CompareResponse response = routeService.compare(new CompareRequest(snowstormId));
+
+        assertThat(response.distanceAlgorithm()).isEqualTo(DistanceAlgorithm.DIJKSTRA);
+        assertThat(response.optimalDistance()).isEqualTo(31);
+        BfsCheck check = response.bfsCheck();
+        assertThat(check).isNotNull();
+        assertThat(check.algorithm()).isEqualTo(Algorithm.BRUTE_FORCE);
+        assertThat(check.bfsVisitOrder()).containsExactly(2, 5, 3, 1, 4, 6);
+        assertThat(check.bfsCellCount()).isEqualTo(26);
+        assertThat(check.bfsTotalDistance()).isEqualTo(36);
+        assertThat(check.dijkstraVisitOrder()).containsExactly(2, 5, 6, 4, 1, 3);
+        assertThat(check.dijkstraTotalDistance()).isEqualTo(31);
+    }
+
+    @Test
+    @DisplayName("비교 · 눈 마을: 세 알고리즘 모두 실행, 완전탐색 = DP = 29칸, 그리디 32칸, 눈길이 없어 bfsCheck 없음")
     void compareSnowVillage() {
         CompareResponse response = routeService.compare(new CompareRequest(snowId));
 
         assertThat(response.recommendedAlgorithm()).isEqualTo(Algorithm.BRUTE_FORCE);
+        assertThat(response.distanceAlgorithm()).isEqualTo(DistanceAlgorithm.BFS);
+        assertThat(response.bfsCheck()).isNull();
         assertThat(response.optimalDistance()).isEqualTo(29);
         assertThat(response.results())
                 .extracting(AlgorithmResult::algorithm, AlgorithmResult::totalDistance, AlgorithmResult::operations)
@@ -195,16 +233,22 @@ class RouteServiceTest {
                 .containsExactly(Status.TOO_SLOW, Status.TOO_SLOW, Status.DONE);
     }
 
-    /** path: 출발점에서 시작, 길이 = 거리+1, 한 칸씩 이동, 건물 통과 없음, 방문 순서대로 집을 지남 */
+    /** path: 출발점에서 시작, 한 칸씩 이동, 건물 통과 없음, 칸 비용의 합 = totalDistance, 마지막 집에서 끝남 */
     private static void assertValidPath(RouteResponse response, GridMap map) {
         List<Point> path = response.path();
-        assertThat(path).hasSize(response.totalDistance() + 1);
         assertThat(path.get(0)).isEqualTo(map.getStart());
+        int cost = 0;
         for (int i = 1; i < path.size(); i++) {
             Point a = path.get(i - 1);
             Point b = path.get(i);
+            char cell = map.getGrid().get(b.row()).charAt(b.col());
             assertThat(Math.abs(a.row() - b.row()) + Math.abs(a.col() - b.col())).isEqualTo(1);
-            assertThat(map.getGrid().get(b.row()).charAt(b.col())).isNotEqualTo('#');
+            assertThat(cell).isNotEqualTo('#');
+            cost += GridDijkstra.moveCost(cell);
+        }
+        assertThat(cost).isEqualTo(response.totalDistance());
+        if (!map.hasSnow()) {
+            assertThat(path).hasSize(response.totalDistance() + 1); // 눈길이 없으면 비용 = 칸 수
         }
         int last = response.visitOrder().get(response.visitOrder().size() - 1);
         Point lastHouse = new Point(map.getHouses().get(last - 1).row(), map.getHouses().get(last - 1).col());

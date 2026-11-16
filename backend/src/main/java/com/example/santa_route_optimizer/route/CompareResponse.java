@@ -5,6 +5,7 @@ import java.util.List;
 /**
  * POST /api/routes/compare 응답.
  * optimalDistance = 최적을 보장하는 알고리즘(완전탐색 · 비트마스크 DP) 중 하나라도 실행됐을 때의 최적 거리. 없으면 null.
+ * bfsCheck = 눈길 지도에서만 채운다. 눈길이 없으면 null.
  */
 public record CompareResponse(
         long mapId,
@@ -12,6 +13,9 @@ public record CompareResponse(
         Algorithm recommendedAlgorithm,
         String recommendReason,
         Integer optimalDistance,
-        List<AlgorithmResult> results
+        List<AlgorithmResult> results,
+        DistanceAlgorithm distanceAlgorithm,
+        String distanceComplexity,
+        BfsCheck bfsCheck
 ) {
 }

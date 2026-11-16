@@ -48,5 +48,16 @@ public class DummyMapInitializer implements ApplicationRunner {
                 ".#...#H.....",
                 "H..#...#.H#."
         ));
+
+        // 4. 집 6채 + 눈길(*, 비용 3) — BFS(칸 수)로 순서를 정하면 비용 36, 다익스트라로 정하면 31
+        mapService.create("눈보라 마을", List.of(
+                "S.......H",
+                ".#*****#.",
+                ".*******.",
+                "H***H***H",
+                ".*******.",
+                ".#*****#.",
+                "H.......H"
+        ));
     }
 }
