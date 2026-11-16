@@ -37,6 +37,17 @@ public final class TestMaps {
             "H..#...#.H#."
     };
 
+    /** 눈길(*) 비용 3. 가운데 집(3번)이 눈 호수에 둘러싸여 있다. */
+    public static final String[] SNOWSTORM_VILLAGE = {
+            "S.......H",
+            ".#*****#.",
+            ".*******.",
+            "H***H***H",
+            ".*******.",
+            ".#*****#.",
+            "H.......H"
+    };
+
     private TestMaps() {
     }
 
@@ -70,7 +81,13 @@ public final class TestMaps {
         return points;
     }
 
+    /** BFS 거리표 (칸 수) */
     public static int[][] distanceTable(String[] rows) {
         return GridBfs.distanceTable(grid(rows), points(rows));
+    }
+
+    /** 다익스트라 거리표 (비용: 도로 1, 눈길 3) */
+    public static int[][] costTable(String[] rows) {
+        return GridDijkstra.distanceTable(grid(rows), points(rows));
     }
 }
