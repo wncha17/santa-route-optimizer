@@ -90,7 +90,7 @@ struct ErrorCardView: View {
 
     private var title: String {
         switch error.code {
-        case "BRUTE_FORCE_TOO_SLOW": "⏱️ 시간 초과 예상"
+        case "TOO_SLOW": "⏱️ 시간 초과 예상"
         case "UNREACHABLE_HOUSE": "🚧 갈 수 없는 집"
         default: "⚠️ 오류"
         }

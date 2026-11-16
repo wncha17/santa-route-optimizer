@@ -1,0 +1,278 @@
+import Charts
+import SwiftUI
+
+/// 알고리즘 비교 탭: 같은 지도에서 완전탐색 · 비트마스크 DP · 그리디를 한 번에 돌려 비교한다.
+/// (POST /api/routes/compare) 지도를 고르면 바로 비교한다.
+struct CompareView: View {
+    @Environment(MapStore.self) private var store
+    @State private var selectedMapId = 0
+    @State private var outcome: Result<CompareResult, APIError>?
+
+    private var selectedMap: GridMap? {
+        store.maps.first { $0.id == selectedMapId }
+    }
+
+    var body: some View {
+        NavigationStack {
+            MapsGate { content }
+                .navigationTitle("📊 알고리즘 비교")
+                .toolbar {
+                    ToolbarItem(placement: .primaryAction) {
+                        MapPicker(selection: $selectedMapId)
+                    }
+                }
+                .onChange(of: store.maps, initial: true) { selectedMapId = store.validId(selectedMapId) }
+                .onChange(of: selectedMapId) { outcome = nil }
+                .task(id: selectedMapId) { await compare() } // 지도가 바뀔 때마다 다시 비교
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if let map = selectedMap {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    MapSummaryView(map: map)
+                    switch outcome {
+                    case .success(let result) where result.mapId == map.id:
+                        CompareResultView(result: result)
+                    case .failure(let error):
+                        ErrorCardView(error: error)
+                    default:
+                        ProgressView("세 알고리즘을 돌려 보는 중…")
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, 40)
+                    }
+                }
+                .padding()
+            }
+            .refreshable { await compare() }
+        } else {
+            ProgressView()
+        }
+    }
+
+    private func compare() async {
+        let mapId = selectedMapId
+        guard mapId != 0 else { return }
+        let result: Result<CompareResult, APIError>
+        do {
+            result = .success(try await APIClient.shared.compare(mapId: mapId))
+        } catch {
+            if Task.isCancelled { return } // 탭을 떠나거나 지도를 바꿔서 취소된 요청은 에러로 보이지 않는다
+            result = .failure(error as? APIError
+                ?? APIError(code: "UNKNOWN", message: error.localizedDescription))
+        }
+        guard mapId == selectedMapId else { return } // 늦게 온 다른 지도의 결과는 버린다
+        withAnimation { outcome = result }
+    }
+}
+
+/// 추천 카드 + 연산 수 차트 + 알고리즘별 결과
+private struct CompareResultView: View {
+    let result: CompareResult
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("💡 추천: \(result.recommendedAlgorithm.label)")
+                    .font(.headline)
+                Text(result.recommendReason)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 16).fill(.green.opacity(0.1)))
+
+            OperationsChart(results: result.results)
+
+            ForEach(result.results) { item in
+                AlgorithmRow(item: item,
+                             recommended: item.algorithm == result.recommendedAlgorithm,
+                             optimalDistance: result.optimalDistance)
+            }
+        }
+    }
+}
+
+/// 알고리즘별 연산 수 (공식 vs 실제), 로그 눈금. 1억 회 선을 넘으면 실행하지 않는다.
+private struct OperationsChart: View {
+    let results: [AlgorithmResult]
+
+    private static let limit = 100_000_000.0
+
+    private struct Bar: Identifiable {
+        let algorithm: String
+        let kind: String
+        let value: Double
+        var id: String { algorithm + kind }
+    }
+
+    private var bars: [Bar] {
+        results.flatMap { item -> [Bar] in
+            let name = item.algorithm.label
+            var list = [Bar(algorithm: name, kind: "공식(예상)", value: Double(max(item.estimatedOperations, 1)))]
+            if let operations = item.operations {
+                list.append(Bar(algorithm: name, kind: "실제", value: Double(max(operations, 1))))
+            }
+            return list
+        }
+    }
+
+    /// y축 끝: 가장 큰 값보다 한 자리 위 (1억 선은 항상 보이게)
+    private var top: Double {
+        let largest = max(bars.map(\.value).max() ?? 1, Self.limit)
+        return pow(10, (log10(largest)).rounded(.up) + 1)
+    }
+
+    /// 1, 1천, 100만, 10억 … (1000배씩)
+    private var ticks: [Double] {
+        stride(from: 0.0, through: log10(top), by: 3).map { pow(10, $0) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("연산 수 비교 (로그 눈금)")
+                .font(.headline)
+            Text("빨간 점선(1억 회 ≈ 1초)을 넘는 알고리즘은 실행하지 않는다")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Chart {
+                ForEach(bars) { bar in
+                    // 로그 눈금에는 0이 없어서 막대를 1부터 그린다 (기본값인 0부터 그리면 막대가 안 보인다)
+                    BarMark(x: .value("알고리즘", bar.algorithm),
+                            yStart: .value("연산 수", 1.0),
+                            yEnd: .value("연산 수", bar.value))
+                        .foregroundStyle(by: .value("종류", bar.kind))
+                        .position(by: .value("종류", bar.kind))
+                }
+                RuleMark(y: .value("1억 회", Self.limit))
+                    .foregroundStyle(.red)
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                    .annotation(position: .top, alignment: .trailing) {
+                        Text("1억 회 ≈ 1초")
+                            .font(.caption2)
+                            .foregroundStyle(.red)
+                    }
+            }
+            .chartYScale(domain: 1...top, type: .log)
+            .chartYAxis {
+                AxisMarks(values: ticks) { value in
+                    AxisGridLine()
+                    AxisValueLabel {
+                        if let v = value.as(Double.self) {
+                            Text(Self.koreanUnit(v))
+                        }
+                    }
+                }
+            }
+            .chartForegroundStyleScale(["공식(예상)": Color.gray.opacity(0.45), "실제": Color.blue])
+            .frame(height: 240)
+        }
+        .padding()
+        .background(RoundedRectangle(cornerRadius: 16).fill(.background.secondary))
+    }
+
+    /// 10^n 을 "1천", "100만", "10억", "1조" … 로
+    private static func koreanUnit(_ value: Double) -> String {
+        let units: [(Double, String)] = [(1e16, "경"), (1e12, "조"), (1e8, "억"), (1e4, "만"), (1e3, "천")]
+        for (base, name) in units where value >= base {
+            return "\(Int((value / base).rounded()))\(name)"
+        }
+        return "\(Int(value))"
+    }
+}
+
+/// 알고리즘 한 줄: 이름 · 복잡도 · 최적 여부 + 거리 · 연산 수 · 시간 · 방문 순서
+private struct AlgorithmRow: View {
+    let item: AlgorithmResult
+    let recommended: Bool
+    let optimalDistance: Int?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(item.algorithm.label)
+                    .font(.headline)
+                Text(item.timeComplexity)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                if recommended {
+                    Text("추천")
+                        .font(.caption.bold())
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(.green.opacity(0.15)))
+                        .foregroundStyle(.green)
+                }
+                Spacer()
+                verdict
+                    .font(.subheadline.bold())
+            }
+
+            switch item.status {
+            case .done:
+                stats
+            case .tooSlow:
+                Text("⏱️ 실행하지 않음 — \(item.message ?? "")")
+                    .font(.subheadline)
+                    .foregroundStyle(.red)
+            }
+        }
+        .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 16).fill(.background.secondary))
+        .overlay {
+            if recommended {
+                RoundedRectangle(cornerRadius: 16).stroke(.green, lineWidth: 2)
+            }
+        }
+    }
+
+    /// 최적과 비교한 결과: ✅ 최적 / +7칸 / 시간 초과 / 최적 미확인
+    @ViewBuilder
+    private var verdict: some View {
+        if item.status == .tooSlow {
+            Text("시간 초과").foregroundStyle(.red)
+        } else if let distance = item.totalDistance, let optimal = optimalDistance {
+            if distance == optimal {
+                Text("✅ 최적").foregroundStyle(.green)
+            } else {
+                Text("최적보다 +\(distance - optimal)칸").foregroundStyle(.orange)
+            }
+        } else {
+            Text("최적 미확인").foregroundStyle(.secondary)
+        }
+    }
+
+    private var stats: some View {
+        Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
+            if let distance = item.totalDistance {
+                statRow("총 거리", "\(distance)칸")
+            }
+            statRow("연산 수", "예상 \(item.estimatedOperations.formatted())회 · 실제 \((item.operations ?? 0).formatted())회")
+            if let elapsed = item.elapsedMs {
+                statRow("실행 시간", String(format: "%.3fms", elapsed))
+            }
+            if let order = item.visitOrder {
+                statRow("방문 순서", (["🎅"] + order.map(String.init)).joined(separator: "→"))
+            }
+        }
+        .font(.subheadline)
+    }
+
+    private func statRow(_ title: String, _ value: String) -> some View {
+        GridRow {
+            Text(title)
+                .foregroundStyle(.secondary)
+            Text(value)
+                .monospacedDigit()
+        }
+    }
+}
+
+#Preview {
+    CompareView()
+        .environment(MapStore())
+}

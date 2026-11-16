@@ -22,6 +22,15 @@ struct APIClient {
         return try await send(request)
     }
 
+    /// POST /api/routes/compare
+    func compare(mapId: Int) async throws -> CompareResult {
+        var request = URLRequest(url: baseURL.appending(path: "api/routes/compare"))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(["mapId": mapId])
+        return try await send(request)
+    }
+
     /// 요청을 보내고, 성공이면 T 로 디코딩, 실패면 서버의 { code, message } 를 APIError 로 던진다.
     private func send<T: Decodable>(_ request: URLRequest) async throws -> T {
         let data: Data

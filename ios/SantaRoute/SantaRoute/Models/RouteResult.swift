@@ -3,6 +3,7 @@ import Foundation
 /// 방문 순서 알고리즘. rawValue 는 API 의 algorithm 값과 같다.
 enum Algorithm: String, Codable, CaseIterable, Identifiable {
     case bruteForce = "BRUTE_FORCE"
+    case bitmaskDp = "BITMASK_DP"
     case greedy = "GREEDY"
     case auto = "AUTO"
 
@@ -11,8 +12,17 @@ enum Algorithm: String, Codable, CaseIterable, Identifiable {
     var label: String {
         switch self {
         case .bruteForce: "완전탐색"
+        case .bitmaskDp: "비트마스크 DP"
         case .greedy: "그리디"
         case .auto: "자동추천"
+        }
+    }
+
+    /// 세그먼트처럼 좁은 곳에 쓰는 짧은 이름
+    var shortLabel: String {
+        switch self {
+        case .bitmaskDp: "DP"
+        default: label
         }
     }
 }
@@ -32,6 +42,37 @@ struct RouteResult: Codable, Hashable {
     let operations: Int
     let elapsedMs: Double
     let optimalGuaranteed: Bool
+}
+
+/// POST /api/routes/compare 응답. (docs/API.md "알고리즘 비교")
+struct CompareResult: Codable, Hashable {
+    let mapId: Int
+    let houseCount: Int
+    let recommendedAlgorithm: Algorithm
+    let recommendReason: String
+    let optimalDistance: Int?          // 최적을 보장하는 알고리즘이 하나도 못 돌았으면 nil
+    let results: [AlgorithmResult]
+}
+
+/// 비교 결과의 한 줄. TOO_SLOW 면 실행하지 않아서 실행 결과 필드가 nil 이다.
+struct AlgorithmResult: Codable, Hashable, Identifiable {
+    enum Status: String, Codable {
+        case done = "DONE"
+        case tooSlow = "TOO_SLOW"
+    }
+
+    let algorithm: Algorithm
+    let status: Status
+    let timeComplexity: String
+    let estimatedOperations: Int
+    let operations: Int?
+    let totalDistance: Int?
+    let visitOrder: [Int]?
+    let elapsedMs: Double?
+    let optimalGuaranteed: Bool
+    let message: String?
+
+    var id: Algorithm { algorithm }
 }
 
 /// 에러 응답 { code, message }

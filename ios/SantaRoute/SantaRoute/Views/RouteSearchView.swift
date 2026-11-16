@@ -3,10 +3,8 @@ import SwiftUI
 /// 핵심 화면: 경로 탐색.
 /// 지도 선택 → 알고리즘 선택 → 경로 탐색 → 지도 위 경로 + 결과 카드
 struct RouteSearchView: View {
-    // 지도 목록 (GET /api/maps)
-    @State private var maps: [GridMap] = []
+    @Environment(MapStore.self) private var store
     @State private var selectedMapId: Int = 0
-    @State private var mapsError: APIError?
 
     // 경로 탐색 (POST /api/routes)
     @State private var algorithm: Algorithm = .auto
@@ -14,7 +12,7 @@ struct RouteSearchView: View {
     @State private var isSearching = false
 
     private var selectedMap: GridMap? {
-        maps.first { $0.id == selectedMapId }
+        store.maps.first { $0.id == selectedMapId }
     }
 
     /// 지금 지도에 그릴 경로 (성공했을 때만)
@@ -27,25 +25,19 @@ struct RouteSearchView: View {
 
     var body: some View {
         NavigationStack {
-            content
+            MapsGate { content }
                 .navigationTitle("🎅 산타 네비")
                 .toolbar {
-                    if !maps.isEmpty {
-                        ToolbarItem(placement: .primaryAction) {
-                            Picker("지도", selection: $selectedMapId) {
-                                ForEach(maps) { map in
-                                    Text(map.name).tag(map.id)
-                                }
-                            }
-                            .pickerStyle(.menu)
-                        }
+                    ToolbarItem(placement: .primaryAction) {
+                        MapPicker(selection: $selectedMapId)
                     }
                 }
+                // 지도 목록이 바뀌면(처음 불러옴, 새로고침) 고른 지도가 남아 있는지 확인
+                .onChange(of: store.maps, initial: true) { selectedMapId = store.validId(selectedMapId) }
                 // 지도나 알고리즘을 바꾸면 이전 결과는 지운다
                 .onChange(of: selectedMapId) { outcome = nil }
                 .onChange(of: algorithm) { outcome = nil }
         }
-        .task { await loadMaps() }
     }
 
     @ViewBuilder
@@ -63,20 +55,9 @@ struct RouteSearchView: View {
                 }
                 .padding()
             }
-            .refreshable { await loadMaps() } // 아래로 당기면 지도 목록 새로고침
-        } else if let mapsError {
-            ContentUnavailableView {
-                Label("지도를 불러오지 못했어요", systemImage: "wifi.exclamationmark")
-            } description: {
-                Text(mapsError.message)
-            } actions: {
-                Button("다시 시도") {
-                    Task { await loadMaps() }
-                }
-                .buttonStyle(.borderedProminent)
-            }
+            .refreshable { await store.load() } // 아래로 당기면 지도 목록 새로고침
         } else {
-            ProgressView("지도를 불러오는 중…")
+            ProgressView()
         }
     }
 
@@ -112,23 +93,6 @@ struct RouteSearchView: View {
         }
     }
 
-    // MARK: - API
-
-    private func loadMaps() async {
-        do {
-            let loaded = try await APIClient.shared.fetchMaps()
-            maps = loaded
-            mapsError = nil
-            // 처음 불러왔거나, 고른 지도가 사라졌으면 첫 지도를 고른다
-            if !loaded.contains(where: { $0.id == selectedMapId }) {
-                selectedMapId = loaded.first?.id ?? 0
-            }
-        } catch {
-            mapsError = error as? APIError
-                ?? APIError(code: "UNKNOWN", message: error.localizedDescription)
-        }
-    }
-
     private func search() async {
         let mapId = selectedMapId
         let requested = algorithm
@@ -148,7 +112,7 @@ struct RouteSearchView: View {
     }
 }
 
-/// [완전탐색] [그리디] [자동추천]
+/// [완전탐색] [DP] [그리디] [자동추천]
 private struct AlgorithmPickerView: View {
     @Binding var selection: Algorithm
 
@@ -158,25 +122,10 @@ private struct AlgorithmPickerView: View {
                 .font(.headline)
             Picker("알고리즘", selection: $selection) {
                 ForEach(Algorithm.allCases) { algorithm in
-                    Text(algorithm.label).tag(algorithm)
+                    Text(algorithm.shortLabel).tag(algorithm)
                 }
             }
             .pickerStyle(.segmented)
-        }
-    }
-}
-
-/// 지도 이름 · 크기 · 집 수
-private struct MapSummaryView: View {
-    let map: GridMap
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(map.name)
-                .font(.title2.bold())
-            Text("\(map.rows)×\(map.cols) 격자 · 집 \(map.houses.count)채")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
         }
     }
 }
@@ -210,4 +159,5 @@ private struct LegendView: View {
 
 #Preview {
     RouteSearchView()
+        .environment(MapStore())
 }

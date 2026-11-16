@@ -65,7 +65,7 @@ extension DummyData {
         }
       },
       "errors": {
-        "3-BRUTE_FORCE": {"code": "BRUTE_FORCE_TOO_SLOW", "message": "집 12채 → 완전탐색 예상 5,748,019,200회 > 1억 회 (약 57초). 그리디나 자동추천을 쓰세요"}
+        "3-BRUTE_FORCE": {"code": "TOO_SLOW", "message": "집 12채 → 완전탐색 예상 5,748,019,200회 > 1억 회 (약 57초). 자동추천을 쓰면 알맞은 알고리즘을 골라줘요"}
       }
     }
     """
