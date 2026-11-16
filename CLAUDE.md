@@ -33,9 +33,10 @@ santa-route-optimizer/
 |---|---|---|
 | 거리표 준비 | 출발점과 집마다 BFS | O(K·R·C) |
 | 방문 순서 | 완전탐색 (최적 보장) | O(K!·K) |
+| 방문 순서 | 비트마스크 DP (최적 보장) | O(K²·2^K) |
 | 방문 순서 | 그리디: 가장 가까운 집부터 (최적 보장 X) | O(K²) |
 
-추천 규칙: 1억 연산 ≈ 1초. 완전탐색 예상 연산이 1억 이하면 완전탐색, 넘으면 그리디. (K=10 → 약 3,600만 회, K=12 → 약 57억 회)
+추천 규칙(AUTO): 1억 연산 ≈ 1초. 1억 회 안에 끝나는 알고리즘 중 최적 보장을 먼저 고른다 → 완전탐색(집 10채까지) → 비트마스크 DP(11~18채) → 그리디(19채). 집은 1~19채. 직접 고른 알고리즘이 1억 회를 넘으면 `TOO_SLOW`.
 
 ## Phase 1 MVP (Day 3까지)
 핵심 화면 1개: 경로 탐색 화면
@@ -49,9 +50,10 @@ API
 |---|---|---|
 | GET | /api/maps | 지도 전체 조회 |
 | POST | /api/maps | 지도 생성 |
-| POST | /api/routes | 경로 탐색 `{ mapId, algorithm: BRUTE_FORCE / GREEDY / AUTO }` |
+| POST | /api/routes | 경로 탐색 `{ mapId, algorithm: BRUTE_FORCE / BITMASK_DP / GREEDY / AUTO }` |
+| POST | /api/routes/compare | 알고리즘 비교 `{ mapId }` (Day 4) |
 
-더미 지도: 작은 마을(집 4채), 눈 마을(7채, 그리디가 최적이 아닌 케이스), 큰 도시(12채, 그리디가 추천되는 케이스)
+더미 지도: 작은 마을(집 4채), 눈 마을(7채, 그리디가 최적이 아닌 케이스), 큰 도시(12채, 완전탐색이 1억 회를 넘어 비트마스크 DP가 추천되는 케이스)
 요청·응답 형식, 에러 코드, 탐색 규칙(복귀 없음, 동률 처리), 더미 지도 격자는 `docs/API.md`가 기준이다.
 
 ## 일정
@@ -65,18 +67,19 @@ API
 | - | 10 | 2nd 멘토링 · 발표 · 출시 시도 | |
 
 ## 진행 상황
-- 현재: **Day 3 완료 · CP2 준비 끝**(11/11에 앞당겨 진행) — iOS가 실제 API를 쓰고, 지도 위 경로·방문 순서·로딩·에러 표시. 시연 순서는 `docs/PLAN.md` Day 3.
+- 현재: **Day 4 완료**(11/16) — 비트마스크 DP, AUTO 3단계, `POST /api/routes/compare`, iOS 탭 2개(경로 탐색 · 알고리즘 비교). CP2 시연 순서는 `docs/PLAN.md` Day 3(큰 도시 자동추천은 이제 그리디가 아니라 DP 53칸).
 - 원격 저장소: https://github.com/wncha17/santa-route-optimizer (비공개). 작업 단위마다 기능 브랜치에 커밋 → main에 합치기 → push.
-- 다음: Day 4 — 비트마스크 DP(`BitmaskDpTsp`), AUTO 3단계(완전탐색 → DP → 그리디), `POST /api/routes/compare`, iOS 알고리즘 비교 탭(TabView 도입).
+- 다음: Day 5(CP3) — 지도 문자 `*` 눈길(비용 3), `GridDijkstra`(PriorityQueue), 더미 지도 4번 "눈보라 마을", iOS 눈길 칸 표시, CP3 자료.
+- git 원격 주의: `origin` = 개인 GitHub(wncha17/santa-route-optimizer)이고, 사용자가 `origin2`(백엔드)·`origin3`(모바일) 과정 저장소를 추가했다. `main`의 upstream은 `origin3`. push 대상은 사용자에게 확인한다.
 
 ## 실행
 - 백엔드: `cd backend && ./gradlew bootRun` (포트 8080). Claude는 `.claude/launch.json`의 `backend` 설정으로 띄운다.
 - 테스트: `cd backend && ./gradlew test`
 - iOS: Xcode에서 `ios/SantaRoute/SantaRoute.xcodeproj`를 열고 시뮬레이터에서 ⌘R.
   - Xcode 27 새 프로젝트 형식(`project.xcproj`)이고 `SantaRoute/` 폴더가 동기화 폴더라, 이 폴더에 `.swift` 파일을 넣으면 프로젝트에 자동으로 들어간다.
-  - 화면 구성: `ContentView` → `Views/RouteSearchView`(핵심 화면) → `Views/GridMapView`(바닥 · 경로 선 · 기호 3겹), `Views/ResultCardView`(결과·에러 카드). 모델은 `Models/GridMap.swift`, `Models/RouteResult.swift`. API 호출은 `Network/APIClient.swift`(baseURL `http://localhost:8080`, 실제 기기는 배포 주소로 바꿔야 함).
+  - 화면 구성: `ContentView`(TabView + `MapStore` 한 번 로드) → 탭 `Views/RouteSearchView`(핵심 화면: `GridMapView` 바닥·경로 선·기호 3겹, `ResultCardView` 결과·에러 카드) · 탭 `Views/CompareView`(Swift Charts 로그 눈금 연산 수 차트 + 알고리즘별 카드). 공통 조각은 `Views/MapSelection.swift`(MapsGate · MapPicker · MapSummaryView). 모델은 `Models/GridMap.swift`, `Models/RouteResult.swift`(RouteResult · CompareResult), `Models/MapStore.swift`(@Observable 지도 목록). API 호출은 `Network/APIClient.swift`(baseURL `http://localhost:8080`, 실제 기기는 배포 주소로 바꿔야 함).
   - `Models/DummyData*.swift`는 #Preview 전용 예시(실제 API 응답 저장본). 앱 실행 중에는 쓰지 않는다.
-- 알고리즘 테스트 기대값: 작은 마을 최적 22칸 [2,3,1,4] · 눈 마을 최적 29칸 / 그리디 32칸 · 큰 도시 그리디 60칸(최적은 비트마스크 DP로 53칸, Day 4).
+- 알고리즘 테스트 기대값(거리표 읽기 수): 작은 마을 최적 22칸 [2,3,1,4] (완전탐색 54 · DP 58 · 그리디 10) · 눈 마을 최적 29칸 (완전탐색 3,365 · DP 1,369) / 그리디 32칸 · 큰 도시 DP 53칸 [3,5,7,11,6,8,10,12,9,4,2,1] (135,228) / 그리디 60칸. 백엔드 테스트 34개.
 
 ## 기기별 메모
 - MacBook: 시스템 JDK는 26뿐이지만 Gradle toolchain이 JDK 17을 받아 `./gradlew test` 통과. Xcode 27.2, iOS 27.2 시뮬레이터. Xcode 업데이트 후 `xcode-select`가 Command Line Tools로 돌아가 있으면 `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`로 고친다(사용자가 직접 실행).
