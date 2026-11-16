@@ -44,7 +44,7 @@ public final class BruteForceTsp {
         return new TspResult(solver.bestOrder, solver.bestDistance, solver.operations);
     }
 
-    /** 공식으로 계산한 예상 연산 수 K!·K. (집은 최대 16채라 long 범위 안이다) */
+    /** 공식으로 계산한 예상 연산 수 K!·K. (집은 최대 19채: 19!·19 ≈ 2.3×10^18 은 long 범위 안이다) */
     public static long estimatedOperations(int k) {
         long factorial = 1;
         for (int i = 2; i <= k; i++) {

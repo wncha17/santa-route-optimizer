@@ -51,9 +51,9 @@ class GridMapTest {
     }
 
     @Test
-    @DisplayName("집이 16채를 넘으면 INVALID_MAP")
+    @DisplayName("집이 19채를 넘으면 INVALID_MAP")
     void rejectsTooManyHouses() {
-        assertInvalid(List.of("SHHHHHHHH", "HHHHHHHHH"), "집 H는 1~16개");
+        assertInvalid(List.of("SHHHHHHHHH", "HHHHHHHHHH", "H........."), "집 H는 1~19개여야 해요 (현재 20개)");
     }
 
     private void assertInvalid(List<String> grid, String messagePart) {

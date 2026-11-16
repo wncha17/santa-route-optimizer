@@ -15,7 +15,9 @@ public class GridMap {
 
     public static final int MAX_NAME_LENGTH = 20;
     public static final int MAX_SIZE = 15;
-    public static final int MAX_HOUSES = 16;
+    // 19채 = 비트마스크 DP도 1억 회를 넘어 그리디가 추천되는 첫 크기.
+    // 20채부터는 완전탐색 예상 연산 20!·20 이 long 범위를 넘는다.
+    public static final int MAX_HOUSES = 19;
 
     private Long id; // 저장소가 저장할 때 붙여준다
     private final String name;

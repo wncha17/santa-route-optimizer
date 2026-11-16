@@ -17,4 +17,9 @@ public class RouteController {
     public RouteResponse search(@RequestBody RouteRequest request) {
         return routeService.search(request);
     }
+
+    @PostMapping("/compare")
+    public CompareResponse compare(@RequestBody CompareRequest request) {
+        return routeService.compare(request);
+    }
 }

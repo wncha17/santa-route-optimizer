@@ -1,4 +1,6 @@
-# 산타 네비 API 명세 (Phase 1)
+# 산타 네비 API 명세
+
+> Day 4 변경: 알고리즘 `BITMASK_DP` 추가, AUTO 추천 3단계, 에러 코드 `BRUTE_FORCE_TOO_SLOW` → `TOO_SLOW`, 집 상한 16 → 19채, 알고리즘 비교 API 추가.
 
 ## 공통
 - Base URL: `http://localhost:8080` (iOS 시뮬레이터에서도 같은 주소로 접근)
@@ -15,7 +17,7 @@
 | 400 | `INVALID_REQUEST` | 필수 값 누락, `algorithm` 값 오류 |
 | 400 | `INVALID_MAP` | 지도 생성 검증 실패 (아래 규칙) |
 | 400 | `UNREACHABLE_HOUSE` | 출발점에서 갈 수 없는 집이 있음 |
-| 400 | `BRUTE_FORCE_TOO_SLOW` | 완전탐색 예상 연산이 1억 회 초과 |
+| 400 | `TOO_SLOW` | 직접 고른 알고리즘의 예상 연산이 1억 회 초과 (실행하지 않음) |
 | 404 | `MAP_NOT_FOUND` | 없는 `mapId` |
 
 ## 지도 표기
@@ -90,7 +92,7 @@
 - `grid`: 1~15행, 모든 행의 길이가 같고 1~15열
 - 문자는 `S`, `H`, `.`, `#`만 쓸 수 있다.
 - `S`는 정확히 1개다.
-- `H`는 1~16개다. (16은 이후 비트마스크 DP의 한계)
+- `H`는 1~19개다. 19채는 비트마스크 DP도 1억 회를 넘어 그리디가 추천되는 첫 크기다. 20채부터는 완전탐색 예상 연산 20!·20이 Java `long` 범위를 넘는다.
 - 도달 가능 여부는 여기서 검사하지 않는다. 경로 탐색 때 검사한다.
 
 **응답 201**: 생성된 지도 객체 (`id`는 4부터 1씩 증가)
@@ -106,8 +108,9 @@
 | algorithm | 동작 | 방문 순서 시간복잡도 |
 |---|---|---|
 | `BRUTE_FORCE` | 모든 방문 순서를 백트래킹으로 전수조사 | O(K!·K) |
+| `BITMASK_DP` | (지금 위치, 방문한 집 집합) 상태별 남은 최소 거리를 저장 | O(K²·2^K) |
 | `GREEDY` | 지금 위치에서 가장 가까운 집부터 방문 | O(K²) |
-| `AUTO` | 아래 추천 규칙대로 둘 중 하나를 골라 실행 | - |
+| `AUTO` | 아래 추천 규칙대로 하나를 골라 실행 | - |
 
 **응답 200**
 ```jsonc
@@ -142,26 +145,86 @@
 | `totalDistance` | 총 이동 칸 수 |
 | `path` | 출발점부터 마지막 집까지 실제로 지나가는 칸 목록. 길이 = `totalDistance + 1` |
 | `timeComplexity` | 실행한 방문 순서 알고리즘의 시간복잡도 |
-| `estimatedOperations` | 공식으로 계산한 예상 연산 수 (완전탐색 K!·K, 그리디 K²) |
-| `operations` | 실제로 센 연산 수. 거리표 `d[i][j]`를 한 번 읽을 때 1회 (구현과 가지치기에 따라 다름). 예: 집 4채 완전탐색은 공식 96회, 가지치기 없는 백트래킹 4+12+24+24 = 64회, 가지치기를 넣은 현재 구현 54회. 그리디는 K+(K-1)+…+1 회 |
+| `estimatedOperations` | 공식으로 계산한 예상 연산 수 (완전탐색 K!·K, 비트마스크 DP K²·2^K, 그리디 K²) |
+| `operations` | 실제로 센 연산 수. 거리표 `d[i][j]`를 한 번 읽을 때 1회 (구현과 가지치기에 따라 다름). 예: 집 4채 완전탐색은 공식 96회, 가지치기 없는 백트래킹 4+12+24+24 = 64회, 가지치기를 넣은 현재 구현 54회. 비트마스크 DP는 표를 채우며 읽은 횟수 + 순서 복원 때 읽은 횟수 (큰 도시 135,228회, 공식 589,824회). 그리디는 K+(K-1)+…+1 회 |
 | `elapsedMs` | 방문 순서 알고리즘 실행 시간(ms). 실행 환경마다 다르다. |
-| `optimalGuaranteed` | 최적 경로가 보장되는지 (완전탐색 `true`, 그리디 `false`) |
+| `optimalGuaranteed` | 최적 경로가 보장되는지 (완전탐색 · 비트마스크 DP `true`, 그리디 `false`) |
 
 **탐색 규칙**
 1. 거리표 준비: 출발점과 집마다 BFS를 한 번씩 돌려 (K+1)×(K+1) 거리표를 만든다. O(K·R·C)
    - 모든 알고리즘에 공통이라 `estimatedOperations`, `operations`, `elapsedMs`에는 넣지 않는다.
 2. 산타는 출발점에서 시작해 모든 집을 한 번씩 방문하면 끝난다. 출발점으로 돌아오지 않는다.
-3. 완전탐색에서 최적 순서가 여러 개면, 사전순으로 가장 앞선 순서를 고른다.
+3. 완전탐색 · 비트마스크 DP에서 최적 순서가 여러 개면, 사전순으로 가장 앞선 순서를 고른다. 그래서 두 알고리즘의 답은 항상 같다.
 4. 그리디에서 가장 가까운 집이 여러 개면, 번호가 작은 집을 고른다.
 
-**AUTO 추천 규칙** (1억 연산 ≈ 1초)
-- 완전탐색 예상 연산 K!·K가 1억 이하면 `BRUTE_FORCE`, 넘으면 `GREEDY`를 고른다.
-- K=10은 36,288,000회로 완전탐색, K=11은 439,084,800회로 그리디를 고른다.
+**AUTO 추천 규칙** (1억 연산 ≈ 1초): 1억 회 안에 끝나는 알고리즘 중 최적을 보장하는 것을 먼저 고른다.
+1. 완전탐색 예상 연산 K!·K ≤ 1억 → `BRUTE_FORCE` (집 10채까지: K=10은 36,288,000회)
+2. 아니면 비트마스크 DP 예상 연산 K²·2^K ≤ 1억 → `BITMASK_DP` (11~18채: K=18은 84,934,656회)
+3. 둘 다 넘으면 → `GREEDY` (19채: DP 189,267,968회)
+
+| recommendReason 예 | |
+|---|---|
+| 완전탐색 | `집 4채 → 완전탐색 예상 96회 ≤ 1억 회` |
+| 비트마스크 DP | `집 12채 → 완전탐색 예상 5,748,019,200회는 너무 많고, 비트마스크 DP 예상 589,824회 ≤ 1억 회` |
+| 그리디 | `집 19채 → 비트마스크 DP 예상 189,267,968회도 1억 회를 넘어 그리디(예상 361회)` |
 
 **에러**
-- `BRUTE_FORCE`를 직접 골랐는데 예상 연산이 1억 회를 넘으면 400 `BRUTE_FORCE_TOO_SLOW`. 실행하지 않는다.
-  - 예: `"집 12채 → 완전탐색 예상 5,748,019,200회 > 1억 회 (약 57초). 그리디나 자동추천을 쓰세요"`
+- 직접 고른 알고리즘(`BRUTE_FORCE` 또는 `BITMASK_DP`)의 예상 연산이 1억 회를 넘으면 400 `TOO_SLOW`. 실행하지 않는다.
+  - 예: `"집 12채 → 완전탐색 예상 5,748,019,200회 > 1억 회 (약 57초). 자동추천을 쓰면 알맞은 알고리즘을 골라줘요"`
 - 출발점에서 갈 수 없는 집이 있으면 400 `UNREACHABLE_HOUSE`. 메시지에 집 번호를 넣는다.
+
+## 4. 알고리즘 비교
+`POST /api/routes/compare`
+
+같은 지도에서 완전탐색 → 비트마스크 DP → 그리디를 차례로 실행해 한 번에 돌려준다. 예상 연산이 1억 회를 넘는 알고리즘은 실행하지 않고 `TOO_SLOW`로 표시한다. (에러가 아니라 결과의 한 줄이다.)
+
+**요청**
+```json
+{ "mapId": 3 }
+```
+
+**응답 200** (큰 도시)
+```jsonc
+{
+  "mapId": 3,
+  "houseCount": 12,
+  "recommendedAlgorithm": "BITMASK_DP",
+  "recommendReason": "집 12채 → 완전탐색 예상 5,748,019,200회는 너무 많고, 비트마스크 DP 예상 589,824회 ≤ 1억 회",
+  "optimalDistance": 53,
+  "results": [
+    {
+      "algorithm": "BRUTE_FORCE", "status": "TOO_SLOW", "timeComplexity": "O(K!·K)",
+      "estimatedOperations": 5748019200, "operations": null, "totalDistance": null,
+      "visitOrder": null, "elapsedMs": null, "optimalGuaranteed": true,
+      "message": "집 12채 → 완전탐색 예상 5,748,019,200회 > 1억 회 (약 57초). 자동추천을 쓰면 알맞은 알고리즘을 골라줘요"
+    },
+    {
+      "algorithm": "BITMASK_DP", "status": "DONE", "timeComplexity": "O(K²·2^K)",
+      "estimatedOperations": 589824, "operations": 135228, "totalDistance": 53,
+      "visitOrder": [3, 5, 7, 11, 6, 8, 10, 12, 9, 4, 2, 1], "elapsedMs": 4.77, "optimalGuaranteed": true,
+      "message": null
+    },
+    {
+      "algorithm": "GREEDY", "status": "DONE", "timeComplexity": "O(K²)",
+      "estimatedOperations": 144, "operations": 78, "totalDistance": 60,
+      "visitOrder": [3, 5, 7, 11, 10, 8, 6, 4, 2, 1, 9, 12], "elapsedMs": 0.004, "optimalGuaranteed": false,
+      "message": null
+    }
+  ]
+}
+```
+
+| 필드 | 설명 |
+|---|---|
+| `houseCount` | 집 수 K |
+| `recommendedAlgorithm`, `recommendReason` | `POST /api/routes`의 AUTO 추천과 같다 |
+| `optimalDistance` | 최적 거리. 최적을 보장하는 알고리즘이 하나도 실행되지 않으면 `null` (예: 집 19채) |
+| `results[]` | 완전탐색 → 비트마스크 DP → 그리디 순서. 경로(`path`)는 넣지 않는다 |
+| `results[].status` | `DONE` = 실행함, `TOO_SLOW` = 예상 연산이 1억 회를 넘어 실행하지 않음 |
+| `results[].message` | `TOO_SLOW`일 때 이유. `DONE`이면 `null` |
+| 나머지 | `POST /api/routes` 응답의 같은 이름 필드와 뜻이 같다. `TOO_SLOW`면 실행 결과 필드(`operations`, `totalDistance`, `visitOrder`, `elapsedMs`)는 `null` |
+
+**에러**: `INVALID_REQUEST`(mapId 누락), `MAP_NOT_FOUND`, `UNREACHABLE_HOUSE`
 
 ---
 
@@ -171,7 +234,7 @@
 |---|---|---|---|---|---|---|
 | 1 | 작은 마을 | 5×7 | 4 | 96 | 완전탐색 | 손으로 따라가 볼 수 있는 크기. 그리디도 최적과 같다. |
 | 2 | 눈 마을 | 7×9 | 7 | 35,280 | 완전탐색 | 그리디가 최적보다 긴 경로를 내는 지도 |
-| 3 | 큰 도시 | 10×12 | 12 | 5,748,019,200 | 그리디 | 완전탐색이 1억 회를 넘는 지도 |
+| 3 | 큰 도시 | 10×12 | 12 | 5,748,019,200 | 비트마스크 DP | 완전탐색이 1억 회를 넘는 지도. DP로 최적 53칸 (그리디 60칸) |
 
 ### 1. 작은 마을
 ```

@@ -1,5 +1,6 @@
 package com.example.santa_route_optimizer.route;
 
+import com.example.santa_route_optimizer.algorithm.BitmaskDpTsp;
 import com.example.santa_route_optimizer.algorithm.BruteForceTsp;
 import com.example.santa_route_optimizer.algorithm.GreedyTsp;
 import com.example.santa_route_optimizer.algorithm.GridBfs;
@@ -20,7 +21,7 @@ import org.springframework.stereotype.Service;
  * 경로 탐색 흐름
  * 1. 거리표 준비: 출발점과 집마다 BFS → (K+1)×(K+1) 거리표
  * 2. 도달 불가 집 검사
- * 3. 추천: 완전탐색 예상 연산 K!·K 가 1억 이하면 완전탐색, 넘으면 그리디
+ * 3. 추천: 예상 연산이 1억 이하인 알고리즘 중 최적을 보장하는 것 (완전탐색 → 비트마스크 DP → 그리디 순)
  * 4. 방문 순서 알고리즘 실행 (시간 측정은 이 단계만)
  * 5. 방문 순서대로 구간 경로를 이어 붙여 path 만들기
  */
@@ -33,58 +34,134 @@ public class RouteService {
 
     private final MapService mapService;
 
+    /** POST /api/routes — 알고리즘 하나로 경로 탐색 */
     public RouteResponse search(RouteRequest request) {
         if (request == null || request.mapId() == null || request.algorithm() == null) {
             throw new ApiException(ErrorCode.INVALID_REQUEST, "mapId와 algorithm을 모두 보내 주세요");
         }
-        GridMap map = mapService.getById(request.mapId());
-        char[][] grid = toCharGrid(map);
-        int[][] points = toPoints(map);
-        int k = map.getHouses().size();
+        Prepared p = prepare(request.mapId());
 
-        // 1~2. 거리표 + 도달 불가 검사
-        int[][] dist = GridBfs.distanceTable(grid, points);
-        checkReachable(dist);
-
-        // 3. 추천
-        long bruteForceEstimate = BruteForceTsp.estimatedOperations(k);
-        Algorithm recommended = bruteForceEstimate <= OPERATION_LIMIT ? Algorithm.BRUTE_FORCE : Algorithm.GREEDY;
+        Algorithm recommended = recommend(p.k());
         Algorithm used = request.algorithm() == Algorithm.AUTO ? recommended : request.algorithm();
-        if (used == Algorithm.BRUTE_FORCE && bruteForceEstimate > OPERATION_LIMIT) {
-            throw new ApiException(ErrorCode.BRUTE_FORCE_TOO_SLOW, String.format(
-                    "집 %d채 → 완전탐색 예상 %,d회 > 1억 회 (약 %,d초). 그리디나 자동추천을 쓰세요",
-                    k, bruteForceEstimate, bruteForceEstimate / OPERATION_LIMIT));
+        long estimated = estimatedOperations(used, p.k());
+        if (estimated > OPERATION_LIMIT) {
+            throw new ApiException(ErrorCode.TOO_SLOW, tooSlowMessage(used, p.k(), estimated));
         }
 
-        // 4. 실행 + 시간 측정
-        long startNanos = System.nanoTime();
-        TspResult result = used == Algorithm.BRUTE_FORCE ? BruteForceTsp.solve(dist) : GreedyTsp.solve(dist);
-        double elapsedMs = (System.nanoTime() - startNanos) / 1_000_000.0;
-
-        // 5. 경로
-        int[] order = result.getOrder();
+        Timed run = run(used, p.dist());
+        int[] order = run.result().getOrder();
         return new RouteResponse(
-                map.getId(),
+                p.map().getId(),
                 request.algorithm(),
                 used,
                 recommended,
-                recommendReason(k, bruteForceEstimate),
+                recommendReason(p.k()),
                 toList(order),
-                result.getTotalDistance(),
-                buildPath(grid, points, order),
+                run.result().getTotalDistance(),
+                buildPath(p.grid(), p.points(), order),
                 used.getTimeComplexity(),
-                used == Algorithm.BRUTE_FORCE ? bruteForceEstimate : GreedyTsp.estimatedOperations(k),
-                result.getOperations(),
-                Math.round(elapsedMs * 1000) / 1000.0, // 소수 셋째 자리까지
+                estimated,
+                run.result().getOperations(),
+                run.elapsedMs(),
                 used.isOptimalGuaranteed());
     }
 
-    private static String recommendReason(int k, long bruteForceEstimate) {
-        if (bruteForceEstimate <= OPERATION_LIMIT) {
-            return String.format("집 %d채 → 완전탐색 예상 %,d회 ≤ 1억 회", k, bruteForceEstimate);
+    /** POST /api/routes/compare — 같은 지도에서 모든 알고리즘을 돌려 비교. 1억 회를 넘는 알고리즘은 실행하지 않는다. */
+    public CompareResponse compare(CompareRequest request) {
+        if (request == null || request.mapId() == null) {
+            throw new ApiException(ErrorCode.INVALID_REQUEST, "mapId를 보내 주세요");
         }
-        return String.format("집 %d채 → 완전탐색 예상 %,d회 > 1억 회라 그리디(예상 %,d회)",
-                k, bruteForceEstimate, GreedyTsp.estimatedOperations(k));
+        Prepared p = prepare(request.mapId());
+
+        List<AlgorithmResult> results = new ArrayList<>();
+        Integer optimalDistance = null;
+        for (Algorithm algorithm : Algorithm.RUNNABLE) {
+            long estimated = estimatedOperations(algorithm, p.k());
+            if (estimated > OPERATION_LIMIT) {
+                results.add(AlgorithmResult.tooSlow(algorithm, estimated, tooSlowMessage(algorithm, p.k(), estimated)));
+                continue;
+            }
+            Timed run = run(algorithm, p.dist());
+            TspResult r = run.result();
+            results.add(AlgorithmResult.done(algorithm, estimated, r.getOperations(), r.getTotalDistance(),
+                    toList(r.getOrder()), run.elapsedMs()));
+            if (algorithm.isOptimalGuaranteed() && optimalDistance == null) {
+                optimalDistance = r.getTotalDistance();
+            }
+        }
+        return new CompareResponse(p.map().getId(), p.k(), recommend(p.k()), recommendReason(p.k()),
+                optimalDistance, results);
+    }
+
+    // ---- 추천 규칙 ----
+
+    static long estimatedOperations(Algorithm algorithm, int k) {
+        return switch (algorithm) {
+            case BRUTE_FORCE -> BruteForceTsp.estimatedOperations(k);
+            case BITMASK_DP -> BitmaskDpTsp.estimatedOperations(k);
+            case GREEDY -> GreedyTsp.estimatedOperations(k);
+            case AUTO -> throw new IllegalArgumentException("AUTO 는 실행하는 알고리즘이 아니다");
+        };
+    }
+
+    /** 1억 회 안에 끝나는 알고리즘 중 최적을 보장하는 것을 먼저 고른다. */
+    static Algorithm recommend(int k) {
+        if (BruteForceTsp.estimatedOperations(k) <= OPERATION_LIMIT) {
+            return Algorithm.BRUTE_FORCE;
+        }
+        if (BitmaskDpTsp.estimatedOperations(k) <= OPERATION_LIMIT) {
+            return Algorithm.BITMASK_DP;
+        }
+        return Algorithm.GREEDY;
+    }
+
+    private static String recommendReason(int k) {
+        long bruteForce = BruteForceTsp.estimatedOperations(k);
+        long bitmaskDp = BitmaskDpTsp.estimatedOperations(k);
+        return switch (recommend(k)) {
+            case BRUTE_FORCE -> String.format("집 %d채 → 완전탐색 예상 %,d회 ≤ 1억 회", k, bruteForce);
+            case BITMASK_DP -> String.format("집 %d채 → 완전탐색 예상 %,d회는 너무 많고, 비트마스크 DP 예상 %,d회 ≤ 1억 회",
+                    k, bruteForce, bitmaskDp);
+            default -> String.format("집 %d채 → 비트마스크 DP 예상 %,d회도 1억 회를 넘어 그리디(예상 %,d회)",
+                    k, bitmaskDp, GreedyTsp.estimatedOperations(k));
+        };
+    }
+
+    private static String tooSlowMessage(Algorithm algorithm, int k, long estimated) {
+        return String.format("집 %d채 → %s 예상 %,d회 > 1억 회 (약 %,d초). 자동추천을 쓰면 알맞은 알고리즘을 골라줘요",
+                k, algorithm.getLabel(), estimated, estimated / OPERATION_LIMIT);
+    }
+
+    // ---- 실행 ----
+
+    private record Timed(TspResult result, double elapsedMs) {
+    }
+
+    private static Timed run(Algorithm algorithm, int[][] dist) {
+        long startNanos = System.nanoTime();
+        TspResult result = switch (algorithm) {
+            case BRUTE_FORCE -> BruteForceTsp.solve(dist);
+            case BITMASK_DP -> BitmaskDpTsp.solve(dist);
+            case GREEDY -> GreedyTsp.solve(dist);
+            case AUTO -> throw new IllegalArgumentException("AUTO 는 실행하는 알고리즘이 아니다");
+        };
+        double elapsedMs = (System.nanoTime() - startNanos) / 1_000_000.0;
+        return new Timed(result, Math.round(elapsedMs * 1000) / 1000.0); // 소수 셋째 자리까지
+    }
+
+    // ---- 거리표 준비 ----
+
+    /** 지도 조회 → 격자 · 점 · 거리표, 도달 불가 검사까지 */
+    private record Prepared(GridMap map, char[][] grid, int[][] points, int[][] dist, int k) {
+    }
+
+    private Prepared prepare(long mapId) {
+        GridMap map = mapService.getById(mapId);
+        char[][] grid = toCharGrid(map);
+        int[][] points = toPoints(map);
+        int[][] dist = GridBfs.distanceTable(grid, points);
+        checkReachable(dist);
+        return new Prepared(map, grid, points, dist, map.getHouses().size());
     }
 
     private static void checkReachable(int[][] dist) {
