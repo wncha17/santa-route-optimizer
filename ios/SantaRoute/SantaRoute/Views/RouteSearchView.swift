@@ -34,6 +34,13 @@ struct RouteSearchView: View {
                 }
                 // 지도 목록이 바뀌면(처음 불러옴, 새로고침) 고른 지도가 남아 있는지 확인
                 .onChange(of: store.maps, initial: true) { selectedMapId = store.validId(selectedMapId) }
+                // 지도 만들기 탭에서 "경로 탐색에서 보기"를 누르면 그 지도를 고른다
+                .onChange(of: store.requestedRouteMapId, initial: true) {
+                    if let id = store.requestedRouteMapId {
+                        selectedMapId = store.validId(id)
+                        store.requestedRouteMapId = nil
+                    }
+                }
                 // 지도나 알고리즘을 바꾸면 이전 결과는 지운다
                 .onChange(of: selectedMapId) { outcome = nil }
                 .onChange(of: algorithm) { outcome = nil }

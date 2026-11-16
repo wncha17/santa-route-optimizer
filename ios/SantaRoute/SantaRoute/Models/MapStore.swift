@@ -8,6 +8,10 @@ final class MapStore {
     private(set) var maps: [GridMap] = []
     private(set) var error: APIError?
 
+    /// 지도 만들기 탭에서 저장한 뒤 "경로 탐색에서 보기"를 누르면 여기에 id 를 넣는다.
+    /// 경로 탐색 탭이 이 값을 보고 그 지도를 고른 뒤 nil 로 되돌린다.
+    var requestedRouteMapId: Int?
+
     func load() async {
         do {
             maps = try await APIClient.shared.fetchMaps()

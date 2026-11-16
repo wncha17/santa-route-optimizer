@@ -61,7 +61,7 @@ struct GridMapView: View {
 }
 
 /// rows × cols 정사각형 칸. 칸 사이 간격 1pt 가 격자선이 된다.
-private struct CellGrid<Cell: View>: View {
+struct CellGrid<Cell: View>: View {
     let rows: Int
     let cols: Int
     @ViewBuilder let cell: (Int, Int) -> Cell

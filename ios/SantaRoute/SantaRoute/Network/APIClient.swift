@@ -22,6 +22,24 @@ struct APIClient {
         return try await send(request)
     }
 
+    /// POST /api/maps/check — 저장하지 않고 검사만
+    func checkMap(grid: [String]) async throws -> MapCheck {
+        try await send(postRequest(path: "api/maps/check", body: ["grid": grid]))
+    }
+
+    /// POST /api/maps — 저장. 갈 수 없는 집이 있으면 서버가 UNREACHABLE_HOUSE 로 거절한다.
+    func createMap(name: String, grid: [String]) async throws -> GridMap {
+        try await send(postRequest(path: "api/maps", body: CreateMapRequest(name: name, grid: grid)))
+    }
+
+    private func postRequest<Body: Encodable>(path: String, body: Body) throws -> URLRequest {
+        var request = URLRequest(url: baseURL.appending(path: path))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(body)
+        return request
+    }
+
     /// POST /api/routes/compare
     func compare(mapId: Int) async throws -> CompareResult {
         var request = URLRequest(url: baseURL.appending(path: "api/routes/compare"))
@@ -58,6 +76,11 @@ struct APIClient {
             throw APIError(code: "DECODING", message: "서버 응답을 읽을 수 없어요.")
         }
     }
+}
+
+private struct CreateMapRequest: Encodable {
+    let name: String
+    let grid: [String]
 }
 
 private struct RouteRequest: Encodable {
