@@ -27,11 +27,13 @@ santa-route-optimizer/
 ```
 
 ## 도메인
-격자 지도: `S` 산타 출발점, `H` 배달할 집, `.` 도로, `#` 건물(통과 불가). K = 집 수, R·C = 지도 행·열 수.
+격자 지도: `S` 산타 출발점, `H` 배달할 집, `.` 도로, `#` 건물(통과 불가), `*` 눈길(지나갈 수 있지만 비용 3). K = 집 수, R·C = 지도 행·열 수.
+이동 비용 = 들어가는 칸의 비용(도로·S·H 1, 눈길 3). `totalDistance`는 이 비용의 합이고, 눈길이 없으면 칸 수와 같다.
 
 | 단계 | 알고리즘 | 시간복잡도 |
 |---|---|---|
-| 거리표 준비 | 출발점과 집마다 BFS | O(K·R·C) |
+| 거리표 준비 | 출발점과 집마다 BFS (눈길 없을 때) | O(K·R·C) |
+| 거리표 준비 | 출발점과 집마다 다익스트라 (눈길 있을 때) | O(K·R·C·log(R·C)) |
 | 방문 순서 | 완전탐색 (최적 보장) | O(K!·K) |
 | 방문 순서 | 비트마스크 DP (최적 보장) | O(K²·2^K) |
 | 방문 순서 | 그리디: 가장 가까운 집부터 (최적 보장 X) | O(K²) |
@@ -53,7 +55,7 @@ API
 | POST | /api/routes | 경로 탐색 `{ mapId, algorithm: BRUTE_FORCE / BITMASK_DP / GREEDY / AUTO }` |
 | POST | /api/routes/compare | 알고리즘 비교 `{ mapId }` (Day 4) |
 
-더미 지도: 작은 마을(집 4채), 눈 마을(7채, 그리디가 최적이 아닌 케이스), 큰 도시(12채, 완전탐색이 1억 회를 넘어 비트마스크 DP가 추천되는 케이스)
+더미 지도: 작은 마을(집 4채), 눈 마을(7채, 그리디가 최적이 아닌 케이스), 큰 도시(12채, 완전탐색이 1억 회를 넘어 비트마스크 DP가 추천되는 케이스), 눈보라 마을(6채 + 눈 호수, BFS로 풀면 틀리는 케이스)
 요청·응답 형식, 에러 코드, 탐색 규칙(복귀 없음, 동률 처리), 더미 지도 격자는 `docs/API.md`가 기준이다.
 
 ## 일정
@@ -67,9 +69,9 @@ API
 | - | 10 | 2nd 멘토링 · 발표 · 출시 시도 | |
 
 ## 진행 상황
-- 현재: **Day 4 완료**(11/16) — 비트마스크 DP, AUTO 3단계, `POST /api/routes/compare`, iOS 탭 2개(경로 탐색 · 알고리즘 비교). CP2 시연 순서는 `docs/PLAN.md` Day 3(큰 도시 자동추천은 이제 그리디가 아니라 DP 53칸).
+- 현재: **Day 5 구현 완료**(11/16) — 눈길 `*` + `GridDijkstra`, 더미 지도 4번 눈보라 마을, 비교 API `bfsCheck`, iOS 눈길 표시 · "왜 다익스트라인가" 카드. 남은 Day 5 일: CP3 자료(3개 탭 화면 흐름 + 진척). CP2 시연 순서는 `docs/PLAN.md` Day 3(큰 도시 자동추천은 이제 DP 53칸).
 - 원격 저장소: https://github.com/wncha17/santa-route-optimizer (비공개). 작업 단위마다 기능 브랜치에 커밋 → main에 합치기 → push.
-- 다음: Day 5(CP3) — 지도 문자 `*` 눈길(비용 3), `GridDijkstra`(PriorityQueue), 더미 지도 4번 "눈보라 마을", iOS 눈길 칸 표시, CP3 자료.
+- 다음: Day 6(1st 멘토링) — `ReachabilityDfs`(flood fill로 도달 불가 집), 지도 생성 응답에 도달 불가 집, iOS 지도 만들기 탭(칸 탭해서 S/H/#/*/. 바꾸기 → 저장), `docs/MENTORING.md`.
 - git 원격 주의: `origin` = 개인 GitHub(wncha17/santa-route-optimizer)이고, 사용자가 `origin2`(백엔드)·`origin3`(모바일) 과정 저장소를 추가했다. `main`의 upstream은 `origin3`. push 대상은 사용자에게 확인한다.
 
 ## 실행
@@ -77,9 +79,9 @@ API
 - 테스트: `cd backend && ./gradlew test`
 - iOS: Xcode에서 `ios/SantaRoute/SantaRoute.xcodeproj`를 열고 시뮬레이터에서 ⌘R.
   - Xcode 27 새 프로젝트 형식(`project.xcproj`)이고 `SantaRoute/` 폴더가 동기화 폴더라, 이 폴더에 `.swift` 파일을 넣으면 프로젝트에 자동으로 들어간다.
-  - 화면 구성: `ContentView`(TabView + `MapStore` 한 번 로드) → 탭 `Views/RouteSearchView`(핵심 화면: `GridMapView` 바닥·경로 선·기호 3겹, `ResultCardView` 결과·에러 카드) · 탭 `Views/CompareView`(Swift Charts 로그 눈금 연산 수 차트 + 알고리즘별 카드). 공통 조각은 `Views/MapSelection.swift`(MapsGate · MapPicker · MapSummaryView). 모델은 `Models/GridMap.swift`, `Models/RouteResult.swift`(RouteResult · CompareResult), `Models/MapStore.swift`(@Observable 지도 목록). API 호출은 `Network/APIClient.swift`(baseURL `http://localhost:8080`, 실제 기기는 배포 주소로 바꿔야 함).
+  - 화면 구성: `ContentView`(TabView + `MapStore` 한 번 로드) → 탭 `Views/RouteSearchView`(핵심 화면: `GridMapView` 바닥·경로 선·기호 3겹, `ResultCardView` 결과·에러 카드) · 탭 `Views/CompareView`(눈길 지도면 BfsCheckCard + Swift Charts 로그 눈금 연산 수 차트 + 알고리즘별 카드). 눈길 표기는 `GridMap.hasSnow` · `distanceText`(눈길 있으면 "비용 31", 없으면 "22칸"). 공통 조각은 `Views/MapSelection.swift`(MapsGate · MapPicker · MapSummaryView). 모델은 `Models/GridMap.swift`, `Models/RouteResult.swift`(RouteResult · CompareResult), `Models/MapStore.swift`(@Observable 지도 목록). API 호출은 `Network/APIClient.swift`(baseURL `http://localhost:8080`, 실제 기기는 배포 주소로 바꿔야 함).
   - `Models/DummyData*.swift`는 #Preview 전용 예시(실제 API 응답 저장본). 앱 실행 중에는 쓰지 않는다.
-- 알고리즘 테스트 기대값(거리표 읽기 수): 작은 마을 최적 22칸 [2,3,1,4] (완전탐색 54 · DP 58 · 그리디 10) · 눈 마을 최적 29칸 (완전탐색 3,365 · DP 1,369) / 그리디 32칸 · 큰 도시 DP 53칸 [3,5,7,11,6,8,10,12,9,4,2,1] (135,228) / 그리디 60칸. 백엔드 테스트 34개.
+- 알고리즘 테스트 기대값(거리표 읽기 수): 작은 마을 최적 22칸 [2,3,1,4] (완전탐색 54 · DP 58 · 그리디 10) · 눈 마을 최적 29칸 (완전탐색 3,365 · DP 1,369) / 그리디 32칸 · 큰 도시 DP 53칸 [3,5,7,11,6,8,10,12,9,4,2,1] (135,228) / 그리디 60칸 · 눈보라 마을 다익스트라 비용 31 [2,5,6,4,1,3] (완전탐색 684 · DP 501 · 그리디 21), BFS 칸 수표로 정하면 [2,5,3,1,4,6] 26칸 → 실제 비용 36. 백엔드 테스트 45개.
 
 ## 기기별 메모
 - MacBook: 시스템 JDK는 26뿐이지만 Gradle toolchain이 JDK 17을 받아 `./gradlew test` 통과. Xcode 27.2, iOS 27.2 시뮬레이터. Xcode 업데이트 후 `xcode-select`가 Command Line Tools로 돌아가 있으면 `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`로 고친다(사용자가 직접 실행).
