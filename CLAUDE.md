@@ -75,7 +75,10 @@ API
 - 문서: CP3 화면 설계 + 진척은 Claude 문서 https://claude.ai/artifact/UhzYj4tJn4eSkr2A2KgYNK , Phase 1 학습 노트는 https://claude.ai/artifact/Nr1ScriJCnu6VdhPS9WKRu (저장소 `docs/STUDY-PHASE1.md`와 따로 관리), Phase 2 학습 노트(DP · 다익스트라 · DFS, Day 4~6)는 https://claude.ai/artifact/VLxKNg5w3dLCaRDG1zRR6j (Claude 문서로만 관리).
 - 원격 저장소: https://github.com/wncha17/santa-route-optimizer (비공개). 작업 단위마다 기능 브랜치에 커밋 → main에 합치기 → push.
 - 다음: Day 7(CP4 회고) — 멘토링 피드백 반영 결정, 출시 범위 결정, 산타가 한 칸씩 이동하는 애니메이션(시뮬레이션), 누적합으로 구간별 누적 거리 · 도착 예정 시간.
-- git 원격 주의: `origin` = 개인 GitHub(wncha17/santa-route-optimizer)이고, 사용자가 `origin2`(백엔드)·`origin3`(모바일) 과정 저장소를 추가했다. `main`의 upstream은 `origin3`. push 대상은 사용자에게 확인한다.
+- git 원격: `origin` = 개인 GitHub(wncha17/santa-route-optimizer, 전체 저장소, `main`의 upstream). 과정 저장소는 폴더 하나씩만 올린다(2026-11-17부터).
+  - `origin2` = project-3-backend-wncha17 ← `backend/` 내용만(저장소 루트에 build.gradle). `git push origin2 $(git subtree split --prefix=backend main):main`
+  - `origin3` = project-3-mobile-wncha17 ← `ios/` 내용만(저장소 루트에 SantaRoute/). `git push origin3 $(git subtree split --prefix=ios main):main`
+  - main 그대로 origin2·origin3에 push하지 않는다. push 대상은 사용자에게 확인한다.
 
 ## 실행
 - 백엔드: `cd backend && ./gradlew bootRun` (포트 8080). Claude는 `.claude/launch.json`의 `backend` 설정으로 띄운다.
