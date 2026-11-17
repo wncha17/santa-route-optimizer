@@ -12,6 +12,7 @@
 - Java 17을 유지한다. 코테 환경과 맞추기 위해 최신 문법은 피한다.
 - 저장소는 in-memory로 시작하고, DB는 필요해질 때 붙인다.
 - iMac과 MacBook을 번갈아 쓴다. Claude 세션·메모리는 기기 간 공유되지 않으니, 세션 끝에 아래 "진행 상황"을 갱신하고 git으로 동기화한다.
+- 커밋 메시지와 PR 설명에 `Co-Authored-By: Claude …` 같은 Claude 표기 줄을 넣지 않는다. GitHub에 사용자만 작성자로 보이게 한다(2026-11-17, 기존 커밋 24개에서도 지움).
 
 ## 구조 (Step 1 이후 목표)
 ```
@@ -71,9 +72,9 @@ API
 
 ## 진행 상황
 - 현재: **Day 6 구현 완료**(11/16) — `ReachabilityDfs`, `POST /api/maps/check`, 저장 시 도달 불가 거절, iOS 지도 만들기 탭(탭 3개 완성). 남은 Day 6 일: 1st 멘토링 후 `docs/MENTORING.md`에 피드백 기록.
-- 문서: CP3 화면 설계 + 진척은 Claude 문서 https://claude.ai/artifact/UhzYj4tJn4eSkr2A2KgYNK , Phase 1 학습 노트는 https://claude.ai/artifact/Nr1ScriJCnu6VdhPS9WKRu (저장소 `docs/STUDY-PHASE1.md`와 따로 관리).
+- 문서: CP3 화면 설계 + 진척은 Claude 문서 https://claude.ai/artifact/UhzYj4tJn4eSkr2A2KgYNK , Phase 1 학습 노트는 https://claude.ai/artifact/Nr1ScriJCnu6VdhPS9WKRu (저장소 `docs/STUDY-PHASE1.md`와 따로 관리), Phase 2 학습 노트(DP · 다익스트라 · DFS, Day 4~6)는 https://claude.ai/artifact/VLxKNg5w3dLCaRDG1zRR6j (Claude 문서로만 관리).
 - 원격 저장소: https://github.com/wncha17/santa-route-optimizer (비공개). 작업 단위마다 기능 브랜치에 커밋 → main에 합치기 → push.
-- 다음: Day 7(CP4 회고) — 멘토링 피드백 반영 결정, 출시 범위 결정, 산타가 한 칸씩 이동하는 애니메이션(시뮬레이션), 누적합으로 구간별 누적 거리 · 도착 예정 시간. Phase 2 학습 노트(DP · 다익스트라 · DFS)도 만들 차례.
+- 다음: Day 7(CP4 회고) — 멘토링 피드백 반영 결정, 출시 범위 결정, 산타가 한 칸씩 이동하는 애니메이션(시뮬레이션), 누적합으로 구간별 누적 거리 · 도착 예정 시간.
 - git 원격 주의: `origin` = 개인 GitHub(wncha17/santa-route-optimizer)이고, 사용자가 `origin2`(백엔드)·`origin3`(모바일) 과정 저장소를 추가했다. `main`의 upstream은 `origin3`. push 대상은 사용자에게 확인한다.
 
 ## 실행
