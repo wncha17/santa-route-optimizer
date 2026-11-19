@@ -9,6 +9,7 @@ import com.example.santa_route_optimizer.algorithm.TestMaps;
 import com.example.santa_route_optimizer.common.ApiException;
 import com.example.santa_route_optimizer.common.ErrorCode;
 import com.example.santa_route_optimizer.map.GridMap;
+import com.example.santa_route_optimizer.map.House;
 import com.example.santa_route_optimizer.map.MapRepository;
 import com.example.santa_route_optimizer.map.MapService;
 import com.example.santa_route_optimizer.map.Point;
@@ -74,6 +75,45 @@ class RouteServiceTest {
         assertThat(response.distanceAlgorithm()).isEqualTo(DistanceAlgorithm.BFS);
         assertThat(response.distanceComplexity()).isEqualTo("O(K·R·C)");
         assertValidPath(response, mapService.getById(smallId));
+    }
+
+    // ---- 배달 일정 (누적합) ----
+
+    @Test
+    @DisplayName("작은 마을 배달 일정: 22:00 출발, 비용 1 = 5분 → 22:10 · 22:30 · 23:10 · 23:50 도착")
+    void scheduleOnSmallVillage() {
+        RouteResponse response = routeService.search(new RouteRequest(smallId, Algorithm.AUTO));
+        DeliverySchedule schedule = response.schedule();
+
+        assertThat(schedule.departureTime()).isEqualTo("12/24 22:00");
+        assertThat(schedule.minutesPerCost()).isEqualTo(5);
+        assertThat(schedule.stops())
+                .extracting(DeliverySchedule.Stop::visit, DeliverySchedule.Stop::house,
+                        DeliverySchedule.Stop::legDistance, DeliverySchedule.Stop::cumulativeDistance,
+                        DeliverySchedule.Stop::arrivalMinutes, DeliverySchedule.Stop::arrivalTime)
+                .containsExactly(
+                        tuple(1, 2, 2, 2, 10, "12/24 22:10"),
+                        tuple(2, 3, 4, 6, 30, "12/24 22:30"),
+                        tuple(3, 1, 8, 14, 70, "12/24 23:10"),
+                        tuple(4, 4, 8, 22, 110, "12/24 23:50"));
+        // 눈길이 없으면 누적 비용 = 칸 번호
+        assertThat(response.cumulativeCosts()).hasSize(23);
+        assertThat(response.cumulativeCosts().get(22)).isEqualTo(22);
+    }
+
+    @Test
+    @DisplayName("눈보라 마을 배달 일정: 구간 3·3·8·3·3·11, 호수 속 3번 집은 자정을 넘겨 12/25 00:35 도착")
+    void scheduleOnSnowstorm() {
+        RouteResponse response = routeService.search(new RouteRequest(snowstormId, Algorithm.AUTO));
+
+        assertThat(response.schedule().stops())
+                .extracting(DeliverySchedule.Stop::house, DeliverySchedule.Stop::legDistance,
+                        DeliverySchedule.Stop::cumulativeDistance)
+                .containsExactly(tuple(2, 3, 3), tuple(5, 3, 6), tuple(6, 8, 14), tuple(4, 3, 17), tuple(1, 3, 20),
+                        tuple(3, 11, 31));
+        DeliverySchedule.Stop last = response.schedule().stops().get(5);
+        assertThat(last.arrivalMinutes()).isEqualTo(155);
+        assertThat(last.arrivalTime()).isEqualTo("12/25 00:35");
     }
 
     @Test
@@ -256,5 +296,32 @@ class RouteServiceTest {
         int last = response.visitOrder().get(response.visitOrder().size() - 1);
         Point lastHouse = new Point(map.getHouses().get(last - 1).row(), map.getHouses().get(last - 1).col());
         assertThat(path.get(path.size() - 1)).isEqualTo(lastHouse);
+        assertValidSchedule(response, map);
+    }
+
+    /** 누적합 · 배달 일정이 path 와 맞는지: 누적 비용은 0에서 시작해 totalDistance 로 끝나고, 정류장 칸은 그 집 위치다. */
+    private static void assertValidSchedule(RouteResponse response, GridMap map) {
+        List<Integer> cumulative = response.cumulativeCosts();
+        assertThat(cumulative).hasSize(response.path().size());
+        assertThat(cumulative.get(0)).isZero();
+        assertThat(cumulative.get(cumulative.size() - 1)).isEqualTo(response.totalDistance());
+        for (int i = 1; i < cumulative.size(); i++) {
+            Point cell = response.path().get(i);
+            int cost = GridDijkstra.moveCost(map.getGrid().get(cell.row()).charAt(cell.col()));
+            assertThat(cumulative.get(i) - cumulative.get(i - 1)).isEqualTo(cost);
+        }
+
+        List<DeliverySchedule.Stop> stops = response.schedule().stops();
+        assertThat(stops).extracting(DeliverySchedule.Stop::house).containsExactlyElementsOf(response.visitOrder());
+        int legSum = 0;
+        for (DeliverySchedule.Stop stop : stops) {
+            House house = map.getHouses().get(stop.house() - 1);
+            assertThat(response.path().get(stop.pathIndex())).isEqualTo(new Point(house.row(), house.col()));
+            assertThat(stop.cumulativeDistance()).isEqualTo(cumulative.get(stop.pathIndex()));
+            assertThat(stop.arrivalMinutes()).isEqualTo(stop.cumulativeDistance() * RouteService.MINUTES_PER_COST);
+            legSum += stop.legDistance();
+        }
+        assertThat(legSum).isEqualTo(response.totalDistance());
+        assertThat(stops.get(stops.size() - 1).pathIndex()).isEqualTo(response.path().size() - 1);
     }
 }

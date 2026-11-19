@@ -152,6 +152,17 @@
     { "row": 2, "col": 0 }
     // ... 총 23칸 (일부만 표시)
   ],
+  "cumulativeCosts": [0, 1, 2, 3, 4 /* ... */, 22],
+  "schedule": {
+    "departureTime": "12/24 22:00",
+    "minutesPerCost": 5,
+    "stops": [
+      { "visit": 1, "house": 2, "pathIndex": 2, "legDistance": 2, "cumulativeDistance": 2, "arrivalMinutes": 10, "arrivalTime": "12/24 22:10" },
+      { "visit": 2, "house": 3, "pathIndex": 6, "legDistance": 4, "cumulativeDistance": 6, "arrivalMinutes": 30, "arrivalTime": "12/24 22:30" },
+      { "visit": 3, "house": 1, "pathIndex": 14, "legDistance": 8, "cumulativeDistance": 14, "arrivalMinutes": 70, "arrivalTime": "12/24 23:10" },
+      { "visit": 4, "house": 4, "pathIndex": 22, "legDistance": 8, "cumulativeDistance": 22, "arrivalMinutes": 110, "arrivalTime": "12/24 23:50" }
+    ]
+  },
   "timeComplexity": "O(K!·K)",
   "estimatedOperations": 96,
   "operations": 54,
@@ -169,7 +180,10 @@
 | `recommendedAlgorithm`, `recommendReason` | 추천 결과. 어떤 알고리즘을 요청하든 항상 내려준다. |
 | `visitOrder` | 방문한 집 번호 순서 (출발점 제외) |
 | `totalDistance` | 총 이동 비용 (도로 1, 눈길 3). 눈길이 없으면 총 이동 칸 수와 같다 |
-| `path` | 출발점부터 마지막 집까지 실제로 지나가는 칸 목록. 길이 = `totalDistance + 1` |
+| `path` | 출발점부터 마지막 집까지 실제로 지나가는 칸 목록. 눈길이 없으면 길이 = `totalDistance + 1` |
+| `cumulativeCosts` | (Day 7) `path` 칸마다 출발점에서의 누적 비용(누적합). 길이 = `path`, 첫 값 0, 마지막 값 = `totalDistance`. 칸 하나의 비용은 `cumulativeCosts[i] - cumulativeCosts[i-1]` (도로 1, 눈길 3). iOS 산타 이동 애니메이션이 칸마다 걸리는 시간을 여기서 읽는다 |
+| `schedule` | (Day 7) 배달 일정. 산타는 `departureTime`(12/24 22:00)에 출발하고 이동 비용 1마다 `minutesPerCost`(5)분이 걸린다 (눈길 1칸 = 15분) |
+| `schedule.stops[]` | 방문 순서대로 정류장 하나씩. `pathIndex` = 이 집에 도착하는 `path` 칸, `legDistance` = 앞 정류장(출발점 또는 앞 집)에서 이 집까지 비용 = `cumulativeCosts[pathIndex] - cumulativeCosts[앞 정류장 pathIndex]`, `cumulativeDistance` = 출발점에서 누적 비용, `arrivalMinutes` = 누적 × 5, `arrivalTime` = 도착 예정 시각 (자정을 넘기면 `12/25 00:35`처럼 날짜가 바뀐다) |
 | `timeComplexity` | 실행한 방문 순서 알고리즘의 시간복잡도 |
 | `estimatedOperations` | 공식으로 계산한 예상 연산 수 (완전탐색 K!·K, 비트마스크 DP K²·2^K, 그리디 K²) |
 | `operations` | 실제로 센 연산 수. 거리표 `d[i][j]`를 한 번 읽을 때 1회 (구현과 가지치기에 따라 다름). 예: 집 4채 완전탐색은 공식 96회, 가지치기 없는 백트래킹 4+12+24+24 = 64회, 가지치기를 넣은 현재 구현 54회. 비트마스크 DP는 표를 채우며 읽은 횟수 + 순서 복원 때 읽은 횟수 (큰 도시 135,228회, 공식 589,824회). 그리디는 K+(K-1)+…+1 회 |

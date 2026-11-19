@@ -5,6 +5,7 @@ import com.example.santa_route_optimizer.algorithm.BruteForceTsp;
 import com.example.santa_route_optimizer.algorithm.GreedyTsp;
 import com.example.santa_route_optimizer.algorithm.GridBfs;
 import com.example.santa_route_optimizer.algorithm.GridDijkstra;
+import com.example.santa_route_optimizer.algorithm.RoutePrefixSum;
 import com.example.santa_route_optimizer.algorithm.TspResult;
 import com.example.santa_route_optimizer.common.ApiException;
 import com.example.santa_route_optimizer.common.ErrorCode;
@@ -12,6 +13,8 @@ import com.example.santa_route_optimizer.map.GridMap;
 import com.example.santa_route_optimizer.map.House;
 import com.example.santa_route_optimizer.map.MapService;
 import com.example.santa_route_optimizer.map.Point;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.StringJoiner;
@@ -25,6 +28,7 @@ import org.springframework.stereotype.Service;
  * 3. 추천: 예상 연산이 1억 이하인 알고리즘 중 최적을 보장하는 것 (완전탐색 → 비트마스크 DP → 그리디 순)
  * 4. 방문 순서 알고리즘 실행 (시간 측정은 이 단계만)
  * 5. 방문 순서대로 구간 경로를 이어 붙여 path 만들기
+ * 6. path 의 누적합으로 집마다 구간 비용 · 누적 비용 · 도착 예정 시각 계산
  */
 @Service
 @RequiredArgsConstructor
@@ -32,6 +36,11 @@ public class RouteService {
 
     /** 코테 기준 1억 연산 ≈ 1초 */
     static final long OPERATION_LIMIT = 100_000_000L;
+
+    /** 산타 출발 시각과 이동 비용 1당 걸리는 시간 (눈길 1칸 = 비용 3 = 15분) */
+    static final LocalDateTime DEPARTURE = LocalDateTime.of(2026, 12, 24, 22, 0);
+    static final int MINUTES_PER_COST = 5;
+    private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("M/d HH:mm");
 
     private final MapService mapService;
 
@@ -51,6 +60,8 @@ public class RouteService {
 
         Timed run = run(used, p.dist());
         int[] order = run.result().getOrder();
+        RoutePath path = buildPath(p.grid(), p.points(), order, p.distanceAlgorithm());
+        int[] prefix = RoutePrefixSum.build(p.grid(), path.cells());
         return new RouteResponse(
                 p.map().getId(),
                 request.algorithm(),
@@ -59,7 +70,9 @@ public class RouteService {
                 recommendReason(p.k()),
                 toList(order),
                 run.result().getTotalDistance(),
-                buildPath(p.grid(), p.points(), order, p.distanceAlgorithm()),
+                toPoints(path.cells()),
+                toList(prefix),
+                schedule(order, path.stopIndices(), prefix),
                 used.getTimeComplexity(),
                 estimated,
                 run.result().getOperations(),
@@ -209,21 +222,57 @@ public class RouteService {
         }
     }
 
+    // ---- 경로 · 배달 일정 ----
+
+    /** cells = 출발점부터 마지막 집까지 지나가는 칸, stopIndices[v] = v번째로 들른 집에 도착하는 칸의 위치 */
+    private record RoutePath(List<int[]> cells, int[] stopIndices) {
+    }
+
     /** 출발점 → 방문 순서대로 구간 최단 경로를 이어 붙인다. 구간의 첫 칸은 앞 구간의 끝과 같아서 뺀다. */
-    private static List<Point> buildPath(char[][] grid, int[][] points, int[] order, DistanceAlgorithm distanceAlgorithm) {
-        List<Point> path = new ArrayList<>();
-        path.add(new Point(points[0][0], points[0][1]));
+    private static RoutePath buildPath(char[][] grid, int[][] points, int[] order, DistanceAlgorithm distanceAlgorithm) {
+        List<int[]> cells = new ArrayList<>();
+        cells.add(points[0]);
+        int[] stopIndices = new int[order.length];
         int previous = 0;
-        for (int house : order) {
+        for (int v = 0; v < order.length; v++) {
+            int house = order[v];
             List<int[]> segment = distanceAlgorithm == DistanceAlgorithm.DIJKSTRA
                     ? GridDijkstra.shortestPath(grid, points[previous], points[house])
                     : GridBfs.shortestPath(grid, points[previous], points[house]);
             for (int i = 1; i < segment.size(); i++) {
-                path.add(new Point(segment.get(i)[0], segment.get(i)[1]));
+                cells.add(segment.get(i));
             }
+            stopIndices[v] = cells.size() - 1; // 방금 붙인 구간의 끝 = 이 집
             previous = house;
         }
-        return path;
+        return new RoutePath(cells, stopIndices);
+    }
+
+    /**
+     * 누적합으로 정류장마다 구간 비용 · 누적 비용을 구한다.
+     * 구간 비용 = prefix[이번 집 칸] - prefix[앞 정류장 칸] 으로 뺄셈 한 번 O(1). 집 K채면 O(K).
+     */
+    private static DeliverySchedule schedule(int[] order, int[] stopIndices, int[] prefix) {
+        List<DeliverySchedule.Stop> stops = new ArrayList<>(order.length);
+        int previousIndex = 0; // 출발점은 path[0]
+        for (int v = 0; v < order.length; v++) {
+            int index = stopIndices[v];
+            int leg = RoutePrefixSum.rangeCost(prefix, previousIndex, index);
+            int cumulative = prefix[index];
+            int minutes = cumulative * MINUTES_PER_COST;
+            stops.add(new DeliverySchedule.Stop(v + 1, order[v], index, leg, cumulative, minutes,
+                    DEPARTURE.plusMinutes(minutes).format(TIME_FORMAT)));
+            previousIndex = index;
+        }
+        return new DeliverySchedule(DEPARTURE.format(TIME_FORMAT), MINUTES_PER_COST, stops);
+    }
+
+    private static List<Point> toPoints(List<int[]> cells) {
+        List<Point> points = new ArrayList<>(cells.size());
+        for (int[] cell : cells) {
+            points.add(new Point(cell[0], cell[1]));
+        }
+        return points;
     }
 
     private static char[][] toCharGrid(GridMap map) {
@@ -246,10 +295,10 @@ public class RouteService {
         return points;
     }
 
-    private static List<Integer> toList(int[] order) {
-        List<Integer> list = new ArrayList<>(order.length);
-        for (int house : order) {
-            list.add(house);
+    private static List<Integer> toList(int[] values) {
+        List<Integer> list = new ArrayList<>(values.length);
+        for (int value : values) {
+            list.add(value);
         }
         return list;
     }
