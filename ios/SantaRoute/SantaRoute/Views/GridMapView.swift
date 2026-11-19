@@ -6,9 +6,11 @@ import SwiftUI
 /// ① 바닥: 도로 · 건물 · 눈길 · 경로가 지나가는 칸의 색
 /// ② 경로 선: 칸 가운데를 이은 빨간 선
 /// ③ 기호: 🎅 🏠 🌲 ❄️ 와 번호 (빨강 = 집 번호, 초록 = 방문 순서)
+/// 시뮬레이션 중이면 지나온 길을 진하게 그리고, 움직이는 산타와 배달한 집의 🎁 를 얹는다.
 struct GridMapView: View {
     let map: GridMap
     var route: RouteResult? = nil
+    var simulation: SantaSimulation? = nil
 
     var body: some View {
         // Swift 문자열은 인덱스로 바로 접근할 수 없어서 [[Character]] 로 한 번 바꿔 둔다
@@ -16,6 +18,7 @@ struct GridMapView: View {
         let houseIds = houseIdsByPoint
         let pathCells = Set(route?.path ?? [])
         let steps = visitSteps
+        let delivered = simulation?.deliveredHouses ?? []
 
         CellGrid(rows: map.rows, cols: map.cols) { r, c in
             Rectangle().fill(floorColor(cells[r][c], onPath: pathCells.contains(Point(row: r, col: c))))
@@ -24,17 +27,36 @@ struct GridMapView: View {
         .background(MapColor.gridLine)
         .overlay {
             if let route {
-                RouteLineView(path: route.path, rows: map.rows, cols: map.cols)
+                RouteLineView(path: route.path, cols: map.cols)
+                    .opacity(simulation == nil ? 1 : 0.35) // 시뮬레이션 중에는 갈 길을 흐리게
+            }
+        }
+        .overlay {
+            if let simulation {
+                RouteLineView(path: trail(of: simulation), cols: map.cols)
             }
         }
         .overlay {
             CellGrid(rows: map.rows, cols: map.cols) { r, c in
                 let houseId = houseIds[Point(row: r, col: c)]
-                SymbolCellView(symbol: cells[r][c], houseId: houseId, visitStep: houseId.flatMap { steps[$0] })
+                SymbolCellView(symbol: cells[r][c], houseId: houseId, visitStep: houseId.flatMap { steps[$0] },
+                               delivered: houseId.map { delivered.contains($0) } ?? false,
+                               santaLeft: simulation != nil)
             }
             .padding(1)
         }
+        .overlay {
+            if let simulation {
+                SantaMarker(position: simulation.position, cols: map.cols)
+            }
+        }
         .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+
+    /// 지나온 길. 산타가 다음 칸으로 미끄러지는 동안 선은 한 칸 뒤에서 따라간다.
+    private func trail(of simulation: SantaSimulation) -> [Point] {
+        let end = simulation.isFinished ? simulation.index : max(simulation.index - 1, 0)
+        return Array(simulation.path[...end])
     }
 
     private var houseIdsByPoint: [Point: Int] {
@@ -80,29 +102,55 @@ struct CellGrid<Cell: View>: View {
     }
 }
 
+/// 칸 크기와 칸 가운데 좌표. 바깥 여백 1pt + 칸 사이 간격 1pt 를 빼고 남은 너비를 칸 수로 나눈다.
+private struct CellMetrics {
+    let cell: CGFloat
+
+    init(width: CGFloat, cols: Int) {
+        cell = (width - 2 - CGFloat(cols - 1)) / CGFloat(cols)
+    }
+
+    func center(_ p: Point) -> CGPoint {
+        CGPoint(x: 1 + CGFloat(p.col) * (cell + 1) + cell / 2,
+                y: 1 + CGFloat(p.row) * (cell + 1) + cell / 2)
+    }
+}
+
 /// 경로 칸들의 가운데를 순서대로 잇는 선
 private struct RouteLineView: View {
     let path: [Point]
-    let rows: Int
     let cols: Int
 
     var body: some View {
         GeometryReader { geo in
-            // 바깥 여백 1pt + 칸 사이 간격 1pt 를 빼고 남은 너비를 칸 수로 나눈다
-            let cell = (geo.size.width - 2 - CGFloat(cols - 1)) / CGFloat(cols)
-            let center = { (p: Point) in
-                CGPoint(x: 1 + CGFloat(p.col) * (cell + 1) + cell / 2,
-                        y: 1 + CGFloat(p.row) * (cell + 1) + cell / 2)
-            }
+            let metrics = CellMetrics(width: geo.size.width, cols: cols)
             Path { line in
                 guard let first = path.first else { return }
-                line.move(to: center(first))
+                line.move(to: metrics.center(first))
                 for point in path.dropFirst() {
-                    line.addLine(to: center(point))
+                    line.addLine(to: metrics.center(point))
                 }
             }
             .stroke(MapColor.route.opacity(0.55),
-                    style: StrokeStyle(lineWidth: max(2, cell * 0.14), lineCap: .round, lineJoin: .round))
+                    style: StrokeStyle(lineWidth: max(2, metrics.cell * 0.14), lineCap: .round, lineJoin: .round))
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// 움직이는 산타. 위치가 바뀌면 withAnimation 으로 칸 사이를 미끄러진다.
+private struct SantaMarker: View {
+    let position: Point
+    let cols: Int
+
+    var body: some View {
+        GeometryReader { geo in
+            let metrics = CellMetrics(width: geo.size.width, cols: cols)
+            Text("🎅")
+                .font(.system(size: metrics.cell * 0.7))
+                .frame(width: metrics.cell * 1.05, height: metrics.cell * 1.05)
+                .background(Circle().fill(.white).shadow(radius: 2))
+                .position(metrics.center(position))
         }
         .allowsHitTesting(false)
     }
@@ -113,6 +161,8 @@ private struct SymbolCellView: View {
     let symbol: Character
     let houseId: Int?
     let visitStep: Int?
+    var delivered = false   // 시뮬레이션에서 배달을 마친 집
+    var santaLeft = false   // 시뮬레이션 중: 출발점의 🎅 는 흐리게 (움직이는 산타가 따로 있다)
 
     var body: some View {
         Color.clear
@@ -129,6 +179,17 @@ private struct SymbolCellView: View {
                         .font(.system(size: 60))
                         .minimumScaleFactor(0.1)
                         .padding(2)
+                        .opacity(symbol == "S" && santaLeft ? 0.3 : 1)
+                }
+            }
+            .overlay(alignment: .topLeading) {
+                if delivered {
+                    Text("🎁")
+                        .font(.system(size: 60))
+                        .minimumScaleFactor(0.1)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .scaleEffect(0.45, anchor: .topLeading)
+                        .transition(.scale)
                 }
             }
             .overlay(alignment: .topTrailing) {
@@ -189,4 +250,14 @@ enum MapColor {
         GridMapView(map: DummyData.maps[1], route: route)
             .padding()
     }
+}
+
+#Preview("시뮬레이션 중 (눈보라 마을)") {
+    if case .success(let route) = DummyData.routeOutcome(mapId: 4, algorithm: .auto) {
+        var simulation = SantaSimulation(route: route)
+        for _ in 0..<15 { simulation.step() }
+        return GridMapView(map: DummyData.maps[3], route: route, simulation: simulation)
+            .padding()
+    }
+    return EmptyView()
 }

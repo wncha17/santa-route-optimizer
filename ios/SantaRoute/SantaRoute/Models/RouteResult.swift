@@ -51,6 +51,8 @@ struct RouteResult: Codable, Hashable {
     let visitOrder: [Int]
     let totalDistance: Int
     let path: [Point]
+    let cumulativeCosts: [Int]         // path 칸마다 출발점에서의 누적 비용 (누적합). 길이 = path
+    let schedule: DeliverySchedule
     let timeComplexity: String
     let estimatedOperations: Int
     let operations: Int
@@ -58,6 +60,25 @@ struct RouteResult: Codable, Hashable {
     let optimalGuaranteed: Bool
     let distanceAlgorithm: DistanceAlgorithm
     let distanceComplexity: String
+}
+
+/// 배달 일정: 12/24 22:00 출발, 이동 비용 1마다 minutesPerCost 분. 서버가 누적합으로 계산한다.
+struct DeliverySchedule: Codable, Hashable {
+    let departureTime: String          // "12/24 22:00"
+    let minutesPerCost: Int
+    let stops: [Stop]
+
+    struct Stop: Codable, Hashable, Identifiable {
+        let visit: Int                 // 몇 번째로 들르는지 (1부터)
+        let house: Int
+        let pathIndex: Int             // path 에서 이 집에 도착하는 칸
+        let legDistance: Int           // 앞 정류장에서 이 집까지 비용
+        let cumulativeDistance: Int    // 출발점에서 이 집까지 누적 비용
+        let arrivalMinutes: Int
+        let arrivalTime: String        // "12/24 22:10"
+
+        var id: Int { visit }
+    }
 }
 
 /// POST /api/routes/compare 응답. (docs/API.md "알고리즘 비교")

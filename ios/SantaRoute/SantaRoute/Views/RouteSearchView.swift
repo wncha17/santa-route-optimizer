@@ -11,6 +11,12 @@ struct RouteSearchView: View {
     @State private var outcome: Result<RouteResult, APIError>?
     @State private var isSearching = false
 
+    // 산타 이동 시뮬레이션 (Day 7)
+    @State private var simulation: SantaSimulation?
+    @State private var simulationTask: Task<Void, Never>?
+    /// 비용 1을 움직이는 데 걸리는 화면 시간. 눈길 1칸은 3배 걸린다.
+    private static let secondsPerCost = 0.15
+
     private var selectedMap: GridMap? {
         store.maps.first { $0.id == selectedMapId }
     }
@@ -41,9 +47,11 @@ struct RouteSearchView: View {
                         store.requestedRouteMapId = nil
                     }
                 }
-                // 지도나 알고리즘을 바꾸면 이전 결과는 지운다
+                // 지도나 알고리즘을 바꾸거나 다시 탐색하면 이전 결과와 시뮬레이션은 지운다
                 .onChange(of: selectedMapId) { outcome = nil }
                 .onChange(of: algorithm) { outcome = nil }
+                .onChange(of: outcome) { stopSimulation() }
+                .onDisappear { stopSimulation() } // 다른 탭으로 가면 멈춘다
         }
     }
 
@@ -54,11 +62,19 @@ struct RouteSearchView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     MapSummaryView(map: map)
-                    GridMapView(map: map, route: route)
-                    LegendView(showsRoute: route != nil, showsSnow: map.hasSnow)
+                    GridMapView(map: map, route: route, simulation: simulation)
+                    if let route {
+                        SantaPlayerBar(route: route, simulation: simulation,
+                                       onStart: { startSimulation(route) },
+                                       onStop: stopSimulation)
+                    }
+                    LegendView(showsRoute: route != nil, showsSnow: map.hasSnow, showsDelivered: simulation != nil)
                     AlgorithmPickerView(selection: $algorithm)
                     searchButton
                     outcomeView
+                    if let route {
+                        DeliveryScheduleCard(schedule: route.schedule, deliveredCount: simulation?.deliveredCount)
+                    }
                 }
                 .padding()
             }
@@ -117,6 +133,29 @@ struct RouteSearchView: View {
         guard mapId == selectedMapId, requested == algorithm else { return }
         withAnimation { outcome = result }
     }
+
+    /// 시뮬레이션: 한 칸씩 앞으로. 칸에 들어가는 비용만큼 미끄러지는 시간을 늘린다 (눈길은 3배 느리다).
+    private func startSimulation(_ route: RouteResult) {
+        stopSimulation()
+        simulation = SantaSimulation(route: route)
+        simulationTask = Task {
+            while let cost = simulation?.nextStepCost {
+                let seconds = Double(cost) * Self.secondsPerCost
+                withAnimation(.linear(duration: seconds)) {
+                    simulation?.step()
+                }
+                try? await Task.sleep(for: .seconds(seconds))
+                if Task.isCancelled { return }
+            }
+            simulationTask = nil
+        }
+    }
+
+    private func stopSimulation() {
+        simulationTask?.cancel()
+        simulationTask = nil
+        simulation = nil
+    }
 }
 
 /// [완전탐색] [DP] [그리디] [자동추천]
@@ -141,6 +180,7 @@ private struct AlgorithmPickerView: View {
 private struct LegendView: View {
     let showsRoute: Bool
     let showsSnow: Bool
+    var showsDelivered = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -166,6 +206,9 @@ private struct LegendView: View {
                         .background(Capsule().fill(MapColor.stepBadge))
                     Text("방문 순서 · 빨간 선은 산타가 지나가는 길")
                 }
+            }
+            if showsDelivered {
+                Text("🎁 배달 완료 · 진한 선은 지나온 길")
             }
         }
         .font(.caption)
