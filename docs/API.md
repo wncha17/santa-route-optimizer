@@ -256,7 +256,18 @@
   ],
   "distanceAlgorithm": "BFS",
   "distanceComplexity": "O(K·R·C)",
-  "bfsCheck": null
+  "bfsCheck": null,
+  "mst": {
+    "totalCost": 52,
+    "roads": [
+      { "from": 2, "to": 4, "cost": 2, "path": [{ "row": 1, "col": 11 }, { "row": 2, "col": 11 }, { "row": 2, "col": 10 }] }
+      // ... 도로 12개 (비용 오름차순)
+    ],
+    "timeComplexity": "O(K²·log K)",
+    "candidateEdges": 78,
+    "examinedEdges": 27,
+    "elapsedMs": 0.066
+  }
 }
 ```
 
@@ -281,6 +292,10 @@
 | `bfsCheck.bfsVisitOrder`, `bfsCellCount` | BFS 칸 수표로 정한 방문 순서와 그 총 칸 수 (BFS가 보기에 가장 짧음) |
 | `bfsCheck.bfsTotalDistance` | 그 순서대로 BFS가 찾은 길을 실제로 걸었을 때의 비용 (눈길 = 3) |
 | `bfsCheck.dijkstraVisitOrder`, `dijkstraTotalDistance` | 다익스트라 비용표로 정한 순서와 비용 (정답) |
+| `mst` | (Day 8) 썰매 도로 최소 연결: 출발점과 모든 집을 잇는 도로 비용의 최소 합. 거리표를 정점 K+1개 완전 그래프로 보고 크루스칼(간선 정렬 + Union-Find)로 구한다. 비용이 같으면 (from, to)가 작은 간선을 먼저 본다 |
+| `mst.totalCost` | 도로 비용 합. 산타 경로도 모든 지점을 잇는 신장 트리라서 항상 `totalCost ≤ 최적 경로`. 최적을 계산하지 못한 지도(`optimalDistance = null`)에서 그리디를 평가하는 하한으로 쓴다 (집 19채 거대 마을: 그리디 19 = MST 19 → 그리디가 최적) |
+| `mst.roads[]` | 채택한 도로 K개 (비용 오름차순). `from` · `to`: 0 = 출발점, 1..K = 집 번호. `path` = 실제로 지나가는 칸 (양 끝 포함, 거리표와 같은 BFS/다익스트라로 찾음). 도로끼리 겹치는 칸은 따로 센다 |
+| `mst.candidateEdges`, `examinedEdges` | 후보 간선 수 (K+1)·K/2, 트리가 완성될 때까지 실제로 살펴본 간선 수 |
 | 나머지 | `POST /api/routes` 응답의 같은 이름 필드와 뜻이 같다. `TOO_SLOW`면 실행 결과 필드(`operations`, `totalDistance`, `visitOrder`, `elapsedMs`)는 `null` |
 
 **에러**: `INVALID_REQUEST`(mapId 누락), `MAP_NOT_FOUND`, `UNREACHABLE_HOUSE`

@@ -5,6 +5,7 @@ import com.example.santa_route_optimizer.algorithm.BruteForceTsp;
 import com.example.santa_route_optimizer.algorithm.GreedyTsp;
 import com.example.santa_route_optimizer.algorithm.GridBfs;
 import com.example.santa_route_optimizer.algorithm.GridDijkstra;
+import com.example.santa_route_optimizer.algorithm.KruskalMst;
 import com.example.santa_route_optimizer.algorithm.RoutePrefixSum;
 import com.example.santa_route_optimizer.algorithm.TspResult;
 import com.example.santa_route_optimizer.common.ApiException;
@@ -114,7 +115,22 @@ public class RouteService {
         BfsCheck bfsCheck = p.map().hasSnow() ? bfsCheck(p, recommendedResult) : null;
         return new CompareResponse(p.map().getId(), p.k(), recommended, recommendReason(p.k()),
                 optimalDistance, results, p.distanceAlgorithm(), p.distanceAlgorithm().getTimeComplexity(),
-                bfsCheck);
+                bfsCheck, mst(p));
+    }
+
+    /** 썰매 도로 최소 연결: 거리표를 완전 그래프로 보고 크루스칼. 도로마다 실제로 지나가는 칸도 복원한다. */
+    private static MstResult mst(Prepared p) {
+        long startNanos = System.nanoTime();
+        KruskalMst.Result result = KruskalMst.solve(p.dist());
+        double elapsedMs = Math.round((System.nanoTime() - startNanos) / 1_000.0) / 1000.0; // 소수 셋째 자리까지
+
+        List<MstResult.Road> roads = new ArrayList<>(result.edges().size());
+        for (int[] edge : result.edges()) {
+            List<int[]> cells = segment(p.grid(), p.points()[edge[0]], p.points()[edge[1]], p.distanceAlgorithm());
+            roads.add(new MstResult.Road(edge[0], edge[1], edge[2], toPoints(cells)));
+        }
+        return new MstResult(result.totalCost(), roads, "O(K²·log K)", result.candidateEdges(),
+                result.examinedEdges(), elapsedMs);
     }
 
     /**
@@ -236,9 +252,7 @@ public class RouteService {
         int previous = 0;
         for (int v = 0; v < order.length; v++) {
             int house = order[v];
-            List<int[]> segment = distanceAlgorithm == DistanceAlgorithm.DIJKSTRA
-                    ? GridDijkstra.shortestPath(grid, points[previous], points[house])
-                    : GridBfs.shortestPath(grid, points[previous], points[house]);
+            List<int[]> segment = segment(grid, points[previous], points[house], distanceAlgorithm);
             for (int i = 1; i < segment.size(); i++) {
                 cells.add(segment.get(i));
             }
@@ -246,6 +260,13 @@ public class RouteService {
             previous = house;
         }
         return new RoutePath(cells, stopIndices);
+    }
+
+    /** from → to 최단 경로 (양 끝 포함). 거리표를 만든 알고리즘과 같은 것으로 찾아야 비용이 거리표와 맞는다. */
+    private static List<int[]> segment(char[][] grid, int[] from, int[] to, DistanceAlgorithm distanceAlgorithm) {
+        return distanceAlgorithm == DistanceAlgorithm.DIJKSTRA
+                ? GridDijkstra.shortestPath(grid, from, to)
+                : GridBfs.shortestPath(grid, from, to);
     }
 
     /**

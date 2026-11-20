@@ -277,6 +277,77 @@ class RouteServiceTest {
     }
 
     /** path: 출발점에서 시작, 한 칸씩 이동, 건물 통과 없음, 칸 비용의 합 = totalDistance, 마지막 집에서 끝남 */
+    // ---- 썰매 도로 최소 연결 (MST) ----
+
+    @Test
+    @DisplayName("큰 도시 비교: MST 52 ≤ DP 최적 53, 도로 12개, 도로마다 실제 칸 경로의 비용 = 도로 비용")
+    void compareBigCityMst() {
+        CompareResponse response = routeService.compare(new CompareRequest(cityId));
+        MstResult mst = response.mst();
+
+        assertThat(mst.totalCost()).isEqualTo(52);
+        assertThat(mst.totalCost()).isLessThanOrEqualTo(response.optimalDistance());
+        assertThat(mst.timeComplexity()).isEqualTo("O(K²·log K)");
+        assertThat(mst.candidateEdges()).isEqualTo(78);
+        assertThat(mst.examinedEdges()).isEqualTo(27);
+        assertValidRoads(mst, mapService.getById(cityId));
+    }
+
+    @Test
+    @DisplayName("거대 마을(19채): 최적은 계산하지 못하지만 그리디 19 = MST 하한 19 → 그리디가 최적")
+    void compareHugeTownMstProvesGreedyOptimal() {
+        CompareResponse response = routeService.compare(new CompareRequest(hugeId));
+        AlgorithmResult greedy = response.results().get(2);
+
+        assertThat(response.optimalDistance()).isNull();
+        assertThat(greedy.totalDistance()).isEqualTo(19);
+        assertThat(response.mst().totalCost()).isEqualTo(19);
+        assertValidRoads(response.mst(), mapService.getById(hugeId));
+    }
+
+    @Test
+    @DisplayName("눈보라 마을 MST 는 다익스트라 비용표로: 30 ≤ 최적 31, 3번 집은 눈 호수를 건너는 도로 비용 10")
+    void compareSnowstormMst() {
+        CompareResponse response = routeService.compare(new CompareRequest(snowstormId));
+
+        assertThat(response.mst().totalCost()).isEqualTo(30);
+        assertThat(response.mst().roads())
+                .extracting(MstResult.Road::from, MstResult.Road::to, MstResult.Road::cost)
+                .containsExactly(tuple(0, 2, 3), tuple(1, 4, 3), tuple(2, 5, 3), tuple(4, 6, 3), tuple(0, 1, 8),
+                        tuple(2, 3, 10));
+        assertValidRoads(response.mst(), mapService.getById(snowstormId));
+    }
+
+    /** 도로가 K개이고, 각 도로 path 가 from → to 로 한 칸씩 이어지며, 지나가는 비용 합이 도로 비용과 같은지 */
+    private static void assertValidRoads(MstResult mst, GridMap map) {
+        assertThat(mst.roads()).hasSize(map.getHouses().size());
+        int total = 0;
+        for (MstResult.Road road : mst.roads()) {
+            List<Point> path = road.path();
+            assertThat(path.get(0)).isEqualTo(pointOf(map, road.from()));
+            assertThat(path.get(path.size() - 1)).isEqualTo(pointOf(map, road.to()));
+            int cost = 0;
+            for (int i = 1; i < path.size(); i++) {
+                Point a = path.get(i - 1);
+                Point b = path.get(i);
+                assertThat(Math.abs(a.row() - b.row()) + Math.abs(a.col() - b.col())).isEqualTo(1);
+                cost += GridDijkstra.moveCost(map.getGrid().get(b.row()).charAt(b.col()));
+            }
+            assertThat(cost).isEqualTo(road.cost());
+            total += road.cost();
+        }
+        assertThat(total).isEqualTo(mst.totalCost());
+    }
+
+    /** 0 = 출발점, 1..K = 집 */
+    private static Point pointOf(GridMap map, int index) {
+        if (index == 0) {
+            return map.getStart();
+        }
+        House house = map.getHouses().get(index - 1);
+        return new Point(house.row(), house.col());
+    }
+
     private static void assertValidPath(RouteResponse response, GridMap map) {
         List<Point> path = response.path();
         assertThat(path.get(0)).isEqualTo(map.getStart());
