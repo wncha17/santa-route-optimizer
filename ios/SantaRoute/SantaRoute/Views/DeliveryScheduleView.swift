@@ -28,9 +28,11 @@ struct SantaPlayerBar: View {
                      ? "🎉 \(schedule.clockText(afterMinutes: minutes)) 배달 완료"
                      : "🕙 \(schedule.clockText(afterMinutes: minutes))")
                     .font(.headline.monospacedDigit())
+                    .contentTransition(.numericText()) // 칸마다 바뀌는 숫자가 겹쳐 보이지 않게
                 Text("🎁 \(simulation.deliveredCount)/\(schedule.stops.count)채 · 누적 비용 \(simulation.elapsedCost)")
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
+                    .contentTransition(.numericText())
             }
         } else {
             VStack(alignment: .leading, spacing: 2) {

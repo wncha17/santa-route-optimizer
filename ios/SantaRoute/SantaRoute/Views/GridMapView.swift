@@ -11,6 +11,7 @@ struct GridMapView: View {
     let map: GridMap
     var route: RouteResult? = nil
     var simulation: SantaSimulation? = nil
+    var roads: [[Point]] = []          // 썰매 도로(MST): 도로마다 지나가는 칸
 
     var body: some View {
         // Swift 문자열은 인덱스로 바로 접근할 수 없어서 [[Character]] 로 한 번 바꿔 둔다
@@ -25,6 +26,11 @@ struct GridMapView: View {
         }
         .padding(1)
         .background(MapColor.gridLine)
+        .overlay {
+            ForEach(roads.indices, id: \.self) { i in
+                RouteLineView(path: roads[i], cols: map.cols, color: MapColor.sledRoad)
+            }
+        }
         .overlay {
             if let route {
                 RouteLineView(path: route.path, cols: map.cols)
@@ -46,8 +52,10 @@ struct GridMapView: View {
             .padding(1)
         }
         .overlay {
-            if let simulation {
+            // 도착하면 산타 표시를 걷어 마지막 집의 🎁 가 가려지지 않게 한다
+            if let simulation, !simulation.isFinished {
                 SantaMarker(position: simulation.position, cols: map.cols)
+                    .transition(.opacity)
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 8))
@@ -120,6 +128,7 @@ private struct CellMetrics {
 private struct RouteLineView: View {
     let path: [Point]
     let cols: Int
+    var color = MapColor.route
 
     var body: some View {
         GeometryReader { geo in
@@ -131,7 +140,7 @@ private struct RouteLineView: View {
                     line.addLine(to: metrics.center(point))
                 }
             }
-            .stroke(MapColor.route.opacity(0.55),
+            .stroke(color.opacity(0.55),
                     style: StrokeStyle(lineWidth: max(2, metrics.cell * 0.14), lineCap: .round, lineJoin: .round))
         }
         .allowsHitTesting(false)
@@ -238,6 +247,7 @@ enum MapColor {
     static let routeCell = Color(red: 1.0, green: 0.90, blue: 0.90)
     static let snow = Color(red: 0.80, green: 0.90, blue: 1.0)
     static let snowRouteCell = Color(red: 0.88, green: 0.82, blue: 0.95) // 눈길 + 경로: 파랑과 분홍 사이
+    static let sledRoad = Color(red: 0.80, green: 0.55, blue: 0.10)      // 썰매 도로(MST): 금색
 }
 
 #Preview("경로 없음") {

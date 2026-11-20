@@ -99,9 +99,89 @@ private struct CompareResultView: View {
                 AlgorithmRow(item: item,
                              recommended: item.algorithm == result.recommendedAlgorithm,
                              optimalDistance: result.optimalDistance,
+                             mstCost: result.mst.totalCost,
                              map: map)
             }
+
+            MstCard(mst: result.mst, optimalDistance: result.optimalDistance,
+                    greedyDistance: result.results.first { $0.algorithm == .greedy }?.totalDistance,
+                    map: map)
         }
+    }
+}
+
+/// 썰매 도로 최소 연결 (크루스칼 MST) + "최적 경로는 MST보다 짧을 수 없다"
+private struct MstCard: View {
+    let mst: MstResult
+    let optimalDistance: Int?
+    let greedyDistance: Int?
+    let map: GridMap
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("🛤️ 썰매 도로 최소 연결 (MST)")
+                    .font(.headline)
+                Text("출발점과 모든 집을 잇는 도로를 가장 싸게 깐다. 싼 도로부터 고르고, 이미 이어진 곳을 다시 잇는(사이클) 도로는 버린다 (크루스칼 + Union-Find).")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            GridMapView(map: map, roads: mst.roads.map(\.path))
+
+            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
+                GridRow {
+                    Text("도로 비용 합").foregroundStyle(.secondary)
+                    Text(map.distanceText(mst.totalCost)).bold()
+                }
+                GridRow {
+                    Text("시간복잡도").foregroundStyle(.secondary)
+                    Text("\(mst.timeComplexity) · \(String(format: "%.3fms", mst.elapsedMs))")
+                }
+                GridRow {
+                    Text("살펴본 간선").foregroundStyle(.secondary)
+                    Text("후보 \(mst.candidateEdges)개 중 \(mst.examinedEdges)개 보고 완성")
+                }
+                GridRow {
+                    Text("도로").foregroundStyle(.secondary)
+                    Text(mst.roads.map { "\(name($0.from))–\(name($0.to)) (\($0.cost))" }.joined(separator: " · "))
+                        .font(.caption.monospacedDigit())
+                }
+            }
+            .font(.subheadline.monospacedDigit())
+
+            lowerBound
+                .font(.subheadline.bold())
+        }
+        .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 16).fill(MapColor.sledRoad.opacity(0.12)))
+    }
+
+    /// 산타 경로도 모든 지점을 잇는 트리 → 최적 경로 ≥ MST
+    @ViewBuilder
+    private var lowerBound: some View {
+        if let optimal = optimalDistance {
+            if optimal == mst.totalCost {
+                Text("최적 경로 \(optimal) = MST \(mst.totalCost): 최적 경로가 곧 최소 도로망이다")
+                    .foregroundStyle(.green)
+            } else {
+                Text("최적 경로 \(optimal) ≥ MST \(mst.totalCost): 경로도 모든 지점을 잇는 트리라서 MST보다 짧을 수 없다")
+                    .foregroundStyle(.green)
+            }
+        } else if let greedy = greedyDistance {
+            if greedy == mst.totalCost {
+                Text("최적을 계산하지 못해도 그리디 \(greedy) = 하한 \(mst.totalCost) → 그리디가 최적이다")
+                    .foregroundStyle(.green)
+            } else {
+                Text("최적 경로는 하한 \(mst.totalCost) 이상: 그리디 \(greedy)는 최적보다 많아야 \(greedy - mst.totalCost) 더 길다")
+                    .foregroundStyle(.orange)
+            }
+        }
+    }
+
+    private func name(_ index: Int) -> String {
+        index == 0 ? "🎅" : "\(index)"
     }
 }
 
@@ -249,6 +329,7 @@ private struct AlgorithmRow: View {
     let item: AlgorithmResult
     let recommended: Bool
     let optimalDistance: Int?
+    var mstCost: Int? = nil   // 최적을 모를 때 하한으로 쓴다
     let map: GridMap
 
     var body: some View {
@@ -302,6 +383,8 @@ private struct AlgorithmRow: View {
             } else {
                 Text("최적보다 +\(distance - optimal)\(map.hasSnow ? "" : "칸")").foregroundStyle(.orange)
             }
+        } else if let distance = item.totalDistance, distance == mstCost {
+            Text("✅ 최적 (MST 하한)").foregroundStyle(.green)
         } else {
             Text("최적 미확인").foregroundStyle(.secondary)
         }

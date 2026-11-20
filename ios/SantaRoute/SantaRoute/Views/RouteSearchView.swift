@@ -68,7 +68,7 @@ struct RouteSearchView: View {
                                        onStart: { startSimulation(route) },
                                        onStop: stopSimulation)
                     }
-                    LegendView(showsRoute: route != nil, showsSnow: map.hasSnow, showsDelivered: simulation != nil)
+                    LegendView(showsRoute: route != nil, showsSnow: map.hasSnow)
                     AlgorithmPickerView(selection: $algorithm)
                     searchButton
                     outcomeView
@@ -180,7 +180,6 @@ private struct AlgorithmPickerView: View {
 private struct LegendView: View {
     let showsRoute: Bool
     let showsSnow: Bool
-    var showsDelivered = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -206,9 +205,7 @@ private struct LegendView: View {
                         .background(Capsule().fill(MapColor.stepBadge))
                     Text("방문 순서 · 빨간 선은 산타가 지나가는 길")
                 }
-            }
-            if showsDelivered {
-                Text("🎁 배달 완료 · 진한 선은 지나온 길")
+                Text("🎁 배달 완료 · 산타 출발 후 진한 선은 지나온 길")
             }
         }
         .font(.caption)

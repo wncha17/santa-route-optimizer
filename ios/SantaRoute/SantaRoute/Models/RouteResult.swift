@@ -92,6 +92,26 @@ struct CompareResult: Codable, Hashable {
     let distanceAlgorithm: DistanceAlgorithm
     let distanceComplexity: String
     let bfsCheck: BfsCheck?            // 눈길 지도에서만 온다
+    let mst: MstResult                 // 썰매 도로 최소 연결 (최적 경로의 하한)
+}
+
+/// 썰매 도로 최소 연결 (크루스칼 MST). 산타 경로도 모든 지점을 잇는 트리라서 totalCost ≤ 어떤 경로든.
+struct MstResult: Codable, Hashable {
+    let totalCost: Int
+    let roads: [Road]                  // 비용 오름차순
+    let timeComplexity: String
+    let candidateEdges: Int            // 후보 간선 (K+1)·K/2
+    let examinedEdges: Int             // 트리가 완성될 때까지 본 간선
+    let elapsedMs: Double
+
+    struct Road: Codable, Hashable, Identifiable {
+        let from: Int                  // 0 = 출발점, 1..K = 집
+        let to: Int
+        let cost: Int
+        let path: [Point]
+
+        var id: String { "\(from)-\(to)" }
+    }
 }
 
 /// 눈길 지도에서 "거리표를 BFS(칸 수)로 만들었다면?" vs 다익스트라
