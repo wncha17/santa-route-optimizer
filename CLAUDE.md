@@ -38,6 +38,7 @@ santa-route-optimizer/
 | 방문 순서 | 완전탐색 (최적 보장) | O(K!·K) |
 | 방문 순서 | 비트마스크 DP (최적 보장) | O(K²·2^K) |
 | 방문 순서 | 그리디: 가장 가까운 집부터 (최적 보장 X) | O(K²) |
+| 썰매 도로 | 크루스칼 MST + Union-Find (최적 경로의 하한) | O(K²·log K) |
 
 추천 규칙(AUTO): 1억 연산 ≈ 1초. 1억 회 안에 끝나는 알고리즘 중 최적 보장을 먼저 고른다 → 완전탐색(집 10채까지) → 비트마스크 DP(11~18채) → 그리디(19채). 집은 1~19채. 직접 고른 알고리즘이 1억 회를 넘으면 `TOO_SLOW`.
 
@@ -54,7 +55,7 @@ API
 | GET | /api/maps | 지도 전체 조회 |
 | POST | /api/maps | 지도 생성 |
 | POST | /api/routes | 경로 탐색 `{ mapId, algorithm: BRUTE_FORCE / BITMASK_DP / GREEDY / AUTO }` |
-| POST | /api/routes/compare | 알고리즘 비교 `{ mapId }` (Day 4) |
+| POST | /api/routes/compare | 알고리즘 비교 `{ mapId }` (Day 4) + MST `mst` (Day 8) |
 | POST | /api/maps/check | 저장 없이 검사 `{ grid }` → 형식 문제 · DFS로 갈 수 없는 집 (Day 6). `POST /api/maps`는 갈 수 없는 집이 있으면 거절 |
 
 더미 지도: 작은 마을(집 4채), 눈 마을(7채, 그리디가 최적이 아닌 케이스), 큰 도시(12채, 완전탐색이 1억 회를 넘어 비트마스크 DP가 추천되는 케이스), 눈보라 마을(6채 + 눈 호수, BFS로 풀면 틀리는 케이스)
@@ -71,10 +72,11 @@ API
 | - | 10 | 2nd 멘토링 · 발표 · 출시 시도 | |
 
 ## 진행 상황
-- 현재: **Day 7 구현 완료**(11/19) — 누적합 `RoutePrefixSum` + `POST /api/routes`에 `cumulativeCosts` · `schedule`(배달 일정), iOS 산타 이동 시뮬레이션(`SantaSimulation`) + 배달 일정 카드. 1st 멘토링은 따로 받은 피드백 없음(`docs/MENTORING.md`). 남은 Day 7 일(사용자 결정): 출시 범위(TestFlight vs 시뮬레이터 시연).
+- 현재: **Day 8 구현 완료**(11/20) — 선택 알고리즘은 MST: `KruskalMst`(크루스칼 + Union-Find) + 비교 API `mst` + iOS 비교 탭 MST 카드(금색 도로). 출시 범위는 **시뮬레이터 시연**으로 결정(배포 · TestFlight 안 함). README 3개(루트 전체 · `backend/` · `ios/` 과정 저장소용). 액센트 색 크리스마스 빨강. 시뮬레이터에서 탭 3개를 확인하고 UI 4곳 수정(마지막 집 🎁 가림, 시각 숫자 겹침, 범례 밀림, 도로 목록 표기).
+- 이전: Day 7(11/19) 누적합 `RoutePrefixSum` + 배달 일정, iOS 산타 이동 시뮬레이션. 1st 멘토링은 피드백 없음.
 - 문서: CP3 화면 설계 + 진척은 Claude 문서 https://claude.ai/artifact/UhzYj4tJn4eSkr2A2KgYNK , Phase 1 학습 노트는 https://claude.ai/artifact/Nr1ScriJCnu6VdhPS9WKRu (저장소 `docs/STUDY-PHASE1.md`와 따로 관리), Phase 2 학습 노트(DP · 다익스트라 · DFS, Day 4~6)는 https://claude.ai/artifact/VLxKNg5w3dLCaRDG1zRR6j (Claude 문서로만 관리).
 - 원격 저장소: https://github.com/wncha17/santa-route-optimizer (비공개). 작업 단위마다 기능 브랜치에 커밋 → main에 합치기 → push.
-- 다음: Day 8 — 선택 알고리즘 택1(이분탐색: 썰매 연료 최소값 / MST: 썰매 도로 최소 연결), 버그 수정 · 테마 UI 정리, 배포 시도, README.
+- 다음: Day 9(CP5 발표 준비) — 코드 동결(버그 수정만), 발표 자료(문제 정의 → 알고리즘 비교 → 시연 → 배운 점), 학습 발표, 시연 리허설 2회. Phase 3 학습 노트(누적합 · 시뮬레이션 · MST).
 - git 원격: `origin` = 개인 GitHub(wncha17/santa-route-optimizer, 전체 저장소, `main`의 upstream). 과정 저장소는 폴더 하나씩만 올린다(2026-11-17부터).
   - `origin2` = project-3-backend-wncha17 ← `backend/` 내용만(저장소 루트에 build.gradle). `git push origin2 $(git subtree split --prefix=backend main):main`
   - `origin3` = project-3-mobile-wncha17 ← `ios/` 내용만(저장소 루트에 SantaRoute/). `git push origin3 $(git subtree split --prefix=ios main):main`
@@ -89,7 +91,7 @@ API
   - 화면 구성: `ContentView`(TabView 3개 + `MapStore` 한 번 로드) → 탭 `Views/RouteSearchView`(핵심 화면: `GridMapView` 바닥·경로 선·기호 3겹, `ResultCardView` 결과·에러 카드) · 탭 `Views/CompareView`(눈길 지도면 BfsCheckCard + Swift Charts 로그 눈금 연산 수 차트 + 알고리즘별 카드). 눈길 표기는 `GridMap.hasSnow` · `distanceText`(눈길 있으면 "비용 31", 없으면 "22칸"). 공통 조각은 `Views/MapSelection.swift`(MapsGate · MapPicker · MapSummaryView). 모델은 `Models/GridMap.swift`, `Models/RouteResult.swift`(RouteResult · CompareResult), `Models/MapStore.swift`(@Observable 지도 목록). API 호출은 `Network/APIClient.swift`(baseURL `http://localhost:8080`, 실제 기기는 배포 주소로 바꿔야 함).
   - 산타 이동(Day 7): `Models/SantaSimulation.swift`(상태 index · deliveredCount, `step()` 한 칸 이동, 칸 비용 = 누적합 차이), `RouteSearchView`가 Task로 칸마다 비용 × 0.15초씩 `withAnimation(.linear)` 진행. `Views/DeliveryScheduleView.swift`(SantaPlayerBar · DeliveryScheduleCard). `GridMapView(simulation:)`이 지나온 길 · 움직이는 🎅 · 배달한 집 🎁를 그린다.
   - `Models/DummyData*.swift`는 #Preview 전용 예시(실제 API 응답 저장본, 지도 4개 · 경로 3개). 앱 실행 중에는 쓰지 않는다. API 응답 필드가 바뀌면 다시 저장해야 Preview가 디코딩된다.
-- 알고리즘 테스트 기대값(거리표 읽기 수): 작은 마을 최적 22칸 [2,3,1,4] (완전탐색 54 · DP 58 · 그리디 10) · 눈 마을 최적 29칸 (완전탐색 3,365 · DP 1,369) / 그리디 32칸 · 큰 도시 DP 53칸 [3,5,7,11,6,8,10,12,9,4,2,1] (135,228) / 그리디 60칸 · 눈보라 마을 다익스트라 비용 31 [2,5,6,4,1,3] (완전탐색 684 · DP 501 · 그리디 21), BFS 칸 수표로 정하면 [2,5,3,1,4,6] 26칸 → 실제 비용 36 · DFS: CP3 "우리 동네"(벽에 갇힌 4번 집) 갈 수 없는 집 [4] · 누적합 배달 일정(22:00 출발, 비용 1 = 5분): 작은 마을 구간 2·4·8·8 → 22:10 · 22:30 · 23:10 · 23:50, 눈보라 마을 구간 3·3·8·3·3·11 → 마지막 3번 집 12/25 00:35. 백엔드 테스트 63개.
+- 알고리즘 테스트 기대값(거리표 읽기 수): 작은 마을 최적 22칸 [2,3,1,4] (완전탐색 54 · DP 58 · 그리디 10) · 눈 마을 최적 29칸 (완전탐색 3,365 · DP 1,369) / 그리디 32칸 · 큰 도시 DP 53칸 [3,5,7,11,6,8,10,12,9,4,2,1] (135,228) / 그리디 60칸 · 눈보라 마을 다익스트라 비용 31 [2,5,6,4,1,3] (완전탐색 684 · DP 501 · 그리디 21), BFS 칸 수표로 정하면 [2,5,3,1,4,6] 26칸 → 실제 비용 36 · DFS: CP3 "우리 동네"(벽에 갇힌 4번 집) 갈 수 없는 집 [4] · 누적합 배달 일정(22:00 출발, 비용 1 = 5분): 작은 마을 구간 2·4·8·8 → 22:10 · 22:30 · 23:10 · 23:50, 눈보라 마을 구간 3·3·8·3·3·11 → 마지막 3번 집 12/25 00:35 · MST(거리표 위 크루스칼, 동률은 from·to 작은 순): 작은 마을 22 · 눈 마을 24 · 큰 도시 52(후보 78개 중 27개 보고 완성) · 눈보라 마을 30 · 거대 마을(19채) 19 = 그리디 19. 백엔드 테스트 73개.
 
 ## 기기별 메모
 - MacBook: 시스템 JDK는 26뿐이지만 Gradle toolchain이 JDK 17을 받아 `./gradlew test` 통과. Xcode 27.2, iOS 27.2 시뮬레이터. Xcode 업데이트 후 `xcode-select`가 Command Line Tools로 돌아가 있으면 `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`로 고친다(사용자가 직접 실행).
