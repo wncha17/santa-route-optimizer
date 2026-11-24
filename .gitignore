@@ -15,3 +15,6 @@ DerivedData/
 
 ### Claude Code 개인 설정 ###
 .claude/settings.local.json
+
+### 발표 시연 영상 (용량이 커서 git에 올리지 않음) ###
+presentation/

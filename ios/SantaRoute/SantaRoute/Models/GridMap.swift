@@ -25,10 +25,11 @@ struct GridMap: Codable, Hashable, Identifiable {
 }
 
 extension GridMap {
-    /// 그 칸의 문자 (S, H, ., #, *)
-    func symbol(at point: Point) -> Character {
+    /// 그 칸의 문자 (S, H, ., #, *). 지도 밖이면 nil
+    func symbol(at point: Point) -> Character? {
+        guard grid.indices.contains(point.row) else { return nil }
         let row = Array(grid[point.row])
-        return row[point.col]
+        return row.indices.contains(point.col) ? row[point.col] : nil
     }
 
     /// 눈길(*, 이동 비용 3)이 하나라도 있는지

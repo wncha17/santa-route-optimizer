@@ -72,11 +72,12 @@ API
 | - | 10 | 2nd 멘토링 · 발표 · 출시 시도 | |
 
 ## 진행 상황
-- 현재: **Day 8 구현 완료**(11/20) — 선택 알고리즘은 MST: `KruskalMst`(크루스칼 + Union-Find) + 비교 API `mst` + iOS 비교 탭 MST 카드(금색 도로). 출시 범위는 **시뮬레이터 시연**으로 결정(배포 · TestFlight 안 함). README 3개(루트 전체 · `backend/` · `ios/` 과정 저장소용). 액센트 색 크리스마스 빨강. 시뮬레이터에서 탭 3개를 확인하고 UI 4곳 수정(마지막 집 🎁 가림, 시각 숫자 겹침, 범례 밀림, 도로 목록 표기).
-- 이전: Day 7(11/19) 누적합 `RoutePrefixSum` + 배달 일정, iOS 산타 이동 시뮬레이션. 1st 멘토링은 피드백 없음.
-- 문서: CP3 화면 설계 + 진척은 Claude 문서 https://claude.ai/artifact/UhzYj4tJn4eSkr2A2KgYNK , Phase 1 학습 노트는 https://claude.ai/artifact/Nr1ScriJCnu6VdhPS9WKRu (저장소 `docs/STUDY-PHASE1.md`와 따로 관리), Phase 2 학습 노트(DP · 다익스트라 · DFS, Day 4~6)는 https://claude.ai/artifact/VLxKNg5w3dLCaRDG1zRR6j (Claude 문서로만 관리).
+- 현재: **Day 9 발표 준비**(11/20) — 발표 슬라이드 19장(아래 문서 링크, 발표자 노트에 구간별 시간). 권장 목차(개요 → 기획 · 설계 → 스택 · 아키텍처 → 구현 · 시연 → 차별점 · 회고 → 소감)로 본 발표 13장 약 7분 45초 + 학습 발표(비트마스크 DP) 4장 약 2분 30초, 앱-서버 연동 코드 슬라이드 4장, CP5 시연 시나리오 6단계를 `docs/PLAN.md` Day 9에 적고 시뮬레이터로 값 점검. 코드 동결(앱 · 서버 코드 변경 없음). Phase 3 학습 노트 완성. 11/22: 발표 대본 문서, 시연은 발표 중 시뮬레이터로 직접(슬라이드는 영상 없는 버전 유지), 코드 지도 구조도를 슬라이드 5 · 6에 넣음, 예비용 시연 영상(64초, `presentation/산타네비_시연.mp4`, git 제외), 녹화 중 찾은 크래시 수정(경로 탐색 후 지도 변경 시 이전 경로로 새 지도 칸을 읽음). 남은 일: 말로 하는 리허설 2회(사용자).
+- 이전: Day 8(11/20) 선택 알고리즘은 MST: `KruskalMst`(크루스칼 + Union-Find) + 비교 API `mst` + iOS 비교 탭 MST 카드(금색 도로). 출시 범위는 **시뮬레이터 시연**으로 결정(배포 · TestFlight 안 함). README 3개(루트 전체 · `backend/` · `ios/` 과정 저장소용). 액센트 색 크리스마스 빨강. 시뮬레이터에서 탭 3개를 확인하고 UI 4곳 수정(마지막 집 🎁 가림, 시각 숫자 겹침, 범례 밀림, 도로 목록 표기).
+- 그 전: Day 7(11/19) 누적합 `RoutePrefixSum` + 배달 일정, iOS 산타 이동 시뮬레이션. 1st 멘토링은 피드백 없음.
+- 문서: CP3 화면 설계 + 진척은 Claude 문서 https://claude.ai/artifact/UhzYj4tJn4eSkr2A2KgYNK , Phase 1 학습 노트는 https://claude.ai/artifact/Nr1ScriJCnu6VdhPS9WKRu (저장소 `docs/STUDY-PHASE1.md`와 따로 관리), Phase 2 학습 노트(DP · 다익스트라 · DFS, Day 4~6)는 https://claude.ai/artifact/VLxKNg5w3dLCaRDG1zRR6j (Claude 문서로만 관리). Phase 3 학습 노트(누적합 · 시뮬레이션 · MST, Day 7~8)는 https://claude.ai/artifact/XysAQ7ZuydZFVGdSDDxdTJ (Claude 문서로만 관리). 발표 슬라이드(CP5, 19장)는 https://claude.ai/artifact/11d93XnyKjjKQQjgwJhRyg (비공개, 공유는 Share 메뉴), 발표 대본은 https://claude.ai/artifact/49g4wEK6PKj4SejRX6cfeb . 코드 구조 설명(서버 · 앱 파일 역할, 요청 흐름, 계약)은 https://claude.ai/artifact/JiW7AJwGJjiW2JsEeLsvk1 .
 - 원격 저장소: https://github.com/wncha17/santa-route-optimizer (비공개). 작업 단위마다 기능 브랜치에 커밋 → main에 합치기 → push.
-- 다음: Day 9(CP5 발표 준비) — 코드 동결(버그 수정만), 발표 자료(문제 정의 → 알고리즘 비교 → 시연 → 배운 점), 학습 발표, 시연 리허설 2회. Phase 3 학습 노트(누적합 · 시뮬레이션 · MST).
+- 다음: Day 10 — 2nd 멘토링 · 발표. 그 전에 리허설 2회.
 - git 원격: `origin` = 개인 GitHub(wncha17/santa-route-optimizer, 전체 저장소, `main`의 upstream). 과정 저장소는 폴더 하나씩만 올린다(2026-11-17부터).
   - `origin2` = project-3-backend-wncha17 ← `backend/` 내용만(저장소 루트에 build.gradle). `git push origin2 $(git subtree split --prefix=backend main):main`
   - `origin3` = project-3-mobile-wncha17 ← `ios/` 내용만(저장소 루트에 SantaRoute/). `git push origin3 $(git subtree split --prefix=ios main):main`

@@ -62,7 +62,7 @@ struct RouteSearchView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     MapSummaryView(map: map)
-                    GridMapView(map: map, route: route, simulation: simulation)
+                    GridMapView(map: map, route: route, simulation: route == nil ? nil : simulation)
                     if let route {
                         SantaPlayerBar(route: route, simulation: simulation,
                                        onStart: { startSimulation(route) },
@@ -107,8 +107,11 @@ struct RouteSearchView: View {
     @ViewBuilder
     private var outcomeView: some View {
         switch outcome {
-        case .success(let result):
+        case .success(let result) where result.mapId == selectedMapId:
+            // 지도를 바꾼 직후 한 번은 이전 결과가 남아 있다. 다른 지도의 경로로 새 지도 칸을 읽으면 범위를 벗어난다
             ResultCardView(result: result, map: selectedMap)
+        case .success:
+            EmptyView()
         case .failure(let error):
             ErrorCardView(error: error)
         case nil:
